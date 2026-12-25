@@ -1,0 +1,3314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="流水助手" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>银行流水分析助手 — 本地财务洞察工具</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-pb { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    @media (max-width: 639px) {
+      main { padding-bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter { animation: slideUp 0.25s ease-out; }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom scrollbar for tables */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"></path>
+            <path d="M7 15l4-4 4 4 5-6"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">银行流水分析助手</h1>
+            <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+              <i data-lucide="shield-check" class="w-3 h-3"></i>本地处理·不上传
+            </span>
+          </div>
+          <p id="dataSourceBadge" class="text-xs text-slate-500 truncate">当前为示例数据（2026年10月 - 12月）</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="currencySelect" aria-label="货币单位" class="h-9 px-2.5 text-xs sm:text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+          <option value="HK$">HK$ 港币</option>
+          <option value="¥">¥ 人民币</option>
+          <option value="$">$ 美元</option>
+        </select>
+
+        <button id="btnOpenImport" class="h-9 px-3 sm:px-3.5 text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition flex items-center gap-1.5">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">导入流水</span>
+          <span class="sm:hidden">导入</span>
+        </button>
+
+        <button id="btnExportCsv" title="导出当前筛选结果 CSV" class="h-9 px-2.5 sm:px-3 text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg transition flex items-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden md:inline">导出报告</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="hidden sm:flex max-w-7xl mx-auto px-4 sm:px-6 items-center justify-between gap-2 border-t border-slate-100">
+      <nav class="flex items-center gap-1 overflow-x-auto py-1.5" role="tablist">
+        <button data-tab="overview" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>总览分析
+        </button>
+        <button data-tab="transactions" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="list" class="w-4 h-4"></i>交易明细
+          <span id="tabTxCount" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">0</span>
+        </button>
+        <button data-tab="risk" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="shield-alert" class="w-4 h-4"></i>风控初筛
+          <span id="tabRiskBadge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">0</span>
+        </button>
+        <button data-tab="rules" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="tags" class="w-4 h-4"></i>分类规则
+        </button>
+      </nav>
+      <button id="btnAddTx" class="hidden sm:flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 px-2.5 py-1 rounded-lg hover:bg-indigo-50 transition whitespace-nowrap">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>手动记一笔
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Filter Bar (shown on overview & transactions) -->
+    <section id="filterBar" class="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">开始日期</label>
+          <input id="filterStartDate" type="date" class="w-full h-9 px-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">结束日期</label>
+          <input id="filterEndDate" type="date" class="w-full h-9 px-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">收支类型</label>
+          <select id="filterType" class="w-full h-9 px-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <option value="all">全部类型</option>
+            <option value="income">仅收入</option>
+            <option value="expense">仅支出</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">交易分类</label>
+          <select id="filterCategory" class="w-full h-9 px-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <option value="all">全部分类</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">搜索摘要/商户</label>
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+            <input id="filterSearch" type="text" placeholder="例如：房租、美团..." class="w-full h-9 pl-8 pr-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnResetFilters" class="flex-1 h-9 px-3 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition">重置筛选</button>
+          <button id="btnLoadDemo" class="flex-1 h-9 px-3 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">示例数据</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: OVERVIEW -->
+    <section id="view-overview" class="space-y-5 fade-in">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-500">总收入</span>
+            <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="trending-up" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiIncome" class="text-xl sm:text-2xl font-bold text-emerald-600 tabular-nums truncate">0.00</div>
+          <div id="kpiIncomeCount" class="text-xs text-slate-400 mt-1 tabular-nums">0 笔流入</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-500">总支出</span>
+            <span class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <i data-lucide="trending-down" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiExpense" class="text-xl sm:text-2xl font-bold text-rose-600 tabular-nums truncate">0.00</div>
+          <div id="kpiExpenseCount" class="text-xs text-slate-400 mt-1 tabular-nums">0 笔流出</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-500">净现金流（结余）</span>
+            <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="wallet" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiNet" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums truncate">0.00</div>
+          <div id="kpiSavingsRate" class="text-xs text-slate-400 mt-1 tabular-nums">结余率 0.0%</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-500">日均支出 / 笔数</span>
+            <span class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i data-lucide="activity" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpiDailyAvg" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums truncate">0.00</div>
+          <div id="kpiTotalCount" class="text-xs text-slate-400 mt-1 tabular-nums">共 0 笔交易</div>
+        </div>
+      </div>
+
+      <!-- Business Industry & Overview Analysis Card -->
+      <div class="bg-white rounded-2xl border border-indigo-200/70 shadow-sm overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </span>
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">行业背景与经营概况分析</h2>
+              <p class="text-xs text-slate-500">选择流水主人所属行业，自动生成基于真实账单数据的经营诊断</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="bizHealthBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">通用分析</span>
+            <button id="btnCopyBizReport" type="button" class="h-8 px-2.5 text-xs font-medium text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200/80 rounded-lg transition flex items-center gap-1">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>复制报告
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+            <div class="md:col-span-4">
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">流水主人所属行业</label>
+              <select id="bizIndustrySelect" class="w-full h-9 px-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer">
+                <option value="general">未指定 / 通用经营分析</option>
+                <option value="fnb">餐饮 / 茶饮 / 外卖</option>
+                <option value="retail">零售 / 电商 / 批发</option>
+                <option value="freelance">自由职业 / 设计 / 咨询 / IT</option>
+                <option value="service">实体门店 / 美容 / 健身 / 培训</option>
+                <option value="trade">工程 / 制造 / 供应链 / 贸易</option>
+                <option value="logistics">物流 / 配送 / 出行</option>
+                <option value="personal">个人 / 家庭日常消费</option>
+              </select>
+            </div>
+            <div class="md:col-span-6">
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">主营业务或背景说明（可选）</label>
+              <input id="bizNoteInput" type="text" placeholder="例如：社区咖啡店、外卖为主，2人合伙经营" class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+            <div class="md:col-span-2">
+              <button id="btnGenerateBizReport" type="button" class="w-full h-9 px-3 text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs transition flex items-center justify-center gap-1.5">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>更新分析
+              </button>
+            </div>
+          </div>
+
+          <div id="bizReportContent" class="space-y-3.5"></div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">收支趋势分析</h2>
+              <p class="text-xs text-slate-500">对比周期内的资金流入、流出与净结余</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+              <button data-trend="month" class="trend-btn px-2.5 py-1 rounded-md transition">按月</button>
+              <button data-trend="day" class="trend-btn px-2.5 py-1 rounded-md transition">按日</button>
+            </div>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm flex flex-col">
+          <div class="mb-3">
+            <h2 class="text-sm font-semibold text-slate-900">支出分类占比</h2>
+            <p class="text-xs text-slate-500">点击分类筛选对应交易</p>
+          </div>
+          <div class="relative h-52 w-full">
+            <canvas id="categoryChart"></canvas>
+          </div>
+          <div id="categoryLegend" class="mt-3 space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Insights Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Top Merchants / Categories -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3.5">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">支出排行 Top 5（按摘要/商户）</h2>
+              <p class="text-xs text-slate-500">识别最主要的资金去向</p>
+            </div>
+          </div>
+          <div id="topMerchantsList" class="space-y-3"></div>
+        </div>
+
+        <!-- Large Expenses Watchlist -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3.5">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">大额支出提醒</h2>
+              <p class="text-xs text-slate-500">高于设定阈值的单笔流出</p>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500">阈值</span>
+              <input id="largeTxThreshold" type="number" min="0" step="100" value="1000" class="w-20 h-7 px-2 text-xs bg-slate-50 border border-slate-200 rounded-md tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+          </div>
+          <div id="largeTxList" class="divide-y divide-slate-100"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: TRANSACTIONS -->
+    <section id="view-transactions" class="hidden fade-in">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">交易流水明细</h2>
+            <p class="text-xs text-slate-500">点击分类标签可直接修改，所有图表将同步更新</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnAddTxMobile" class="sm:hidden h-8 px-2.5 text-xs font-medium bg-indigo-50 text-indigo-700 rounded-lg flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>记一笔
+            </button>
+            <button id="btnSortDate" class="h-8 px-2.5 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg flex items-center gap-1">
+              日期排序 <span id="sortDateIcon">↓</span>
+            </button>
+            <button id="btnSortAmount" class="h-8 px-2.5 text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg flex items-center gap-1">
+              金额排序 <span id="sortAmountIcon">↕</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200/70">
+                <th class="px-4 py-2.5 w-28">日期</th>
+                <th class="px-4 py-2.5">摘要 / 商户</th>
+                <th class="px-4 py-2.5 w-36">分类（可编辑）</th>
+                <th class="px-4 py-2.5 w-20 text-center">类型</th>
+                <th class="px-4 py-2.5 w-32 text-right">金额</th>
+                <th class="px-4 py-2.5 w-28 text-right">账户余额</th>
+                <th class="px-4 py-2.5 w-16 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="txEmptyState" class="hidden py-12 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="inbox" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm font-medium text-slate-700">没有符合筛选条件的流水记录</p>
+          <p class="text-xs text-slate-500 mt-1">尝试调整筛选条件，或导入新的 PDF / CSV 银行账单</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: RISK SCREENING -->
+    <section id="view-risk" class="hidden fade-in space-y-4">
+      <!-- Risk Summary Header Card -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-4 sm:px-5 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex flex-col items-center justify-center shrink-0">
+              <span id="riskScoreValue" class="text-xl font-bold tabular-nums leading-none">0</span>
+              <span class="text-[10px] text-slate-300 mt-0.5">/ 100</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-bold tracking-tight">信贷流水风控初筛</h2>
+                <span id="riskLevelBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">常规 / 低风险</span>
+              </div>
+              <p id="riskSummaryLine" class="text-xs text-slate-300 mt-1">基于快进快出对倒、整额套现特征、借贷往来、高风险关键词及月末冲量等规则自动扫描</p>
+            </div>
+          </div>
+
+          <button id="btnCopyRiskReport" type="button" class="h-9 px-3.5 text-xs font-medium bg-white text-slate-900 hover:bg-slate-100 rounded-lg shadow-xs transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i>复制尽调初筛报告
+          </button>
+        </div>
+
+        <!-- Score Progress Bar & Threshold Controls -->
+        <div class="p-4 sm:p-5 space-y-4">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span id="riskCountsText">高风险 0 项 · 中风险 0 项 · 低风险/提示 0 项</span>
+              <span>风险评分参考：0–24 低 · 25–54 中 · 55+ 高</span>
+            </div>
+            <div class="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div id="riskScoreBar" class="h-full rounded-full transition-all duration-300 bg-emerald-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200/70">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">快进快出时间窗口</label>
+              <select id="riskDayWindow" class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="0">当天进出（T+0）</option>
+                <option value="1">1 天内进出（T+1）</option>
+                <option value="2" selected>2 天内进出（T+2）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">对倒金额匹配误差</label>
+              <select id="riskTolPct" class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="0.02">±2%（严格）</option>
+                <option value="0.05" selected>±5%（标准）</option>
+                <option value="0.10">±10%（宽松）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">最低筛查金额（起）</label>
+              <input id="riskMinAmt" type="number" min="100" step="100" value="1000" class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rule Cards Grid -->
+      <div id="riskRulesGrid" class="space-y-3"></div>
+
+      <!-- Compliance Disclaimer -->
+      <div class="rounded-xl bg-slate-100/80 border border-slate-200/80 px-4 py-3 text-[11px] text-slate-500 leading-relaxed flex items-start gap-2">
+        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-slate-400"></i>
+        <span>提示：以上风控初筛仅基于本地账单的数学特征、时间间隔与关键词规则匹配，命中的交易仅为<strong>人工尽调核查线索</strong>，不代表客户必然存在流水虚增、套现或违规行为。正式授信审核请结合交易合同、增值税发票、上下游背景及征信报告综合判断。</span>
+      </div>
+    </section>
+
+    <!-- VIEW: RULES -->
+    <section id="view-rules" class="hidden fade-in space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">自动分类关键词规则</h2>
+            <p class="text-xs text-slate-500">导入流水或点击“重新匹配分类”时，系统将按摘要关键词自动归类</p>
+          </div>
+          <button id="btnReapplyRules" class="h-9 px-3.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新应用规则到所有流水
+          </button>
+        </div>
+
+        <form id="addRuleForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 bg-slate-50 rounded-xl border border-slate-200/70 mb-4">
+          <input id="ruleCategoryInput" type="text" required placeholder="分类名称（如：宠物消费）" class="h-9 px-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          <input id="ruleKeywordsInput" type="text" required placeholder="关键词（逗号分隔，如：猫粮,宠物医院）" class="h-9 px-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          <button type="submit" class="h-9 px-4 text-sm font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition">添加 / 合并规则</button>
+        </form>
+
+        <div id="rulesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar (App-like feel on iPhone / Android) -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200/90 safe-pb" aria-label="手机端导航">
+    <div class="grid grid-cols-4 h-14">
+      <button data-tab="overview" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span>总览</span>
+      </button>
+      <button data-tab="transactions" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition">
+        <i data-lucide="list" class="w-5 h-5"></i>
+        <span>明细</span>
+      </button>
+      <button data-tab="risk" class="mobile-tab-btn relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition">
+        <span class="relative inline-flex">
+          <i data-lucide="shield-alert" class="w-5 h-5"></i>
+          <span id="mobileRiskDot" class="hidden absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-rose-500"></span>
+        </span>
+        <span>风控</span>
+      </button>
+      <button data-tab="rules" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition">
+        <i data-lucide="tags" class="w-5 h-5"></i>
+        <span>规则</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Import Modal -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">导入银行流水</h3>
+          <p class="text-xs text-slate-500">支持银行电子版 PDF 账单、CSV / TXT 文件，或直接粘贴文本</p>
+        </div>
+        <button id="btnCloseImport" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Drop Zone -->
+        <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/40 rounded-xl p-5 text-center transition cursor-pointer">
+          <input id="csvFileInput" type="file" accept=".csv,.txt,.pdf,application/pdf" class="hidden" />
+          <div class="w-10 h-10 rounded-xl bg-white shadow-sm border border-slate-200 text-indigo-600 flex items-center justify-center mx-auto mb-2.5">
+            <i data-lucide="file-up" class="w-5 h-5"></i>
+          </div>
+          <p class="text-sm font-medium text-slate-800">点击选择或拖拽 PDF / CSV / TXT 账单到此处</p>
+          <p class="text-xs text-slate-500 mt-1">支持本地解析电子版 PDF 流水（如汇丰、中银、恒生及常见银行对账单）与 CSV</p>
+        </div>
+
+        <!-- PDF Status / Progress Banner -->
+        <div id="pdfStatusBox" class="hidden rounded-xl p-3 text-xs border">
+          <div class="flex items-start gap-2.5">
+            <div id="pdfStatusIcon" class="shrink-0 mt-0.5"></div>
+            <div class="flex-1 min-w-0">
+              <p id="pdfStatusTitle" class="font-semibold"></p>
+              <p id="pdfStatusDesc" class="mt-0.5 opacity-90"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- PDF Password Box (shown only if PDF is encrypted) -->
+        <div id="pdfPasswordBox" class="hidden rounded-xl p-3.5 bg-amber-50 border border-amber-200 space-y-2">
+          <div class="flex items-center gap-2 text-xs font-medium text-amber-800">
+            <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
+            <span>该 PDF 账单受密码保护，请输入打开密码（仅本地解密，不会上传）</span>
+          </div>
+          <div class="flex gap-2">
+            <input id="pdfPasswordInput" type="password" placeholder="输入 PDF 解密密码" class="flex-1 h-9 px-3 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
+            <button id="btnUnlockPdf" type="button" class="h-9 px-4 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition whitespace-nowrap">解密并解析</button>
+          </div>
+        </div>
+
+        <!-- PDF Parsed Preview Box -->
+        <div id="pdfPreviewBox" class="hidden rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
+            <span id="pdfPreviewSummary" class="font-semibold text-slate-800">解析预览</span>
+            <button id="btnTogglePdfRaw" type="button" class="text-indigo-600 hover:underline font-medium">查看提取文本</button>
+          </div>
+          <div id="pdfPreviewTableWrap" class="max-h-44 overflow-y-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/70 text-[11px] text-slate-500 sticky top-0 border-b border-slate-100">
+                <tr>
+                  <th class="px-3 py-1.5 w-24">日期</th>
+                  <th class="px-3 py-1.5">摘要</th>
+                  <th class="px-3 py-1.5 w-24 text-right">金额</th>
+                  <th class="px-3 py-1.5 w-20">分类</th>
+                </tr>
+              </thead>
+              <tbody id="pdfPreviewBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <textarea id="pdfRawText" rows="6" readonly class="hidden w-full p-2.5 text-[11px] font-mono bg-slate-900 text-slate-100 focus:outline-none"></textarea>
+        </div>
+
+        <div class="relative flex items-center justify-center">
+          <div class="w-full border-t border-slate-200"></div>
+          <span class="bg-white px-3 text-xs text-slate-400 absolute">或者直接粘贴表格文本</span>
+        </div>
+
+        <div>
+          <textarea id="pasteInput" rows="5" placeholder="示例格式：&#10;日期,摘要,金额&#10;2026-12-01,公司发薪,28500&#10;2026-12-02,大家乐午餐,-58&#10;2026-12-03,MTR地铁出行,-14.5" class="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-3 rounded-xl">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="importReplaceMode" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>覆盖当前已有数据（取消勾选则为追加）</span>
+          </label>
+          <button id="btnDownloadTemplate" class="text-indigo-600 hover:underline font-medium">下载 CSV 模板</button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="btnCancelImport" class="h-9 px-4 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-lg transition">取消</button>
+        <button id="btnParsePaste" class="h-9 px-4 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">解析并导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Transaction Modal -->
+  <div id="addTxModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">手动新增流水</h3>
+        <button id="btnCloseAddTx" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="addTxForm" class="p-5 space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">日期</label>
+            <input id="newTxDate" type="date" required class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">类型</label>
+            <select id="newTxType" class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">摘要 / 商户</label>
+          <input id="newTxDesc" type="text" required placeholder="例如：星巴克咖啡 / 公司报销" class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">金额</label>
+            <input id="newTxAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">分类（留空自动匹配）</label>
+            <input id="newTxCategory" type="text" placeholder="自动识别" class="w-full h-9 px-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" id="btnCancelAddTx" class="h-9 px-4 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition">取消</button>
+          <button type="submit" class="h-9 px-4 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">保存记录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Export Center Modal -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">导出分析报告与汇总数据</h3>
+          <p id="exportScopeHint" class="text-xs text-slate-500 mt-0.5">导出当前筛选范围内的统计结果（本地生成，不上传）</p>
+        </div>
+        <button id="btnCloseExport" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-2.5">
+        <button id="btnDoExportHtml" type="button" class="w-full p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 transition text-left flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900">完整流水分析报告（HTML / 可打印 PDF）</div>
+              <div class="text-xs text-slate-500 mt-0.5">含核心指标、月度与分类汇总表、行业经营分析及风控初筛结果，打开即可一键打印另存 PDF</div>
+            </div>
+          </div>
+          <i data-lucide="download" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+        </button>
+
+        <button id="btnDoExportSummaryCsv" type="button" class="w-full p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 transition text-left flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="table-2" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900">汇总数据报告（CSV / Excel 兼容）</div>
+              <div class="text-xs text-slate-500 mt-0.5">按区块汇总总览指标、月度收支、支出分类占比、Top 10 商户与风控命中统计</div>
+            </div>
+          </div>
+          <i data-lucide="download" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+        </button>
+
+        <button id="btnDoExportMd" type="button" class="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-100 transition text-left flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-lg bg-slate-800 text-white flex items-center justify-center shrink-0">
+              <i data-lucide="file-code" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900">文字版分析报告（Markdown .md）</div>
+              <div class="text-xs text-slate-500 mt-0.5">适合粘贴到飞书、Notion、Obsidian 或银行尽调备忘录中继续编辑</div>
+            </div>
+          </div>
+          <i data-lucide="download" class="w-4 h-4 text-slate-600 shrink-0"></i>
+        </button>
+
+        <button id="btnDoExportDetailCsv" type="button" class="w-full p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition text-left flex items-center justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+              <i data-lucide="list" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900">交易流水明细（CSV）</div>
+              <div class="text-xs text-slate-500 mt-0.5">导出当前筛选后的全部逐笔交易明细（含日期、时间、摘要、分类、金额与余额）</div>
+            </div>
+          </div>
+          <i data-lucide="download" class="w-4 h-4 text-slate-500 shrink-0"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <button id="btnCancelExport" type="button" class="h-8 px-4 text-xs font-medium text-slate-600 hover:bg-slate-200/70 rounded-lg transition">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // --- Constants & Default Data ---
+    const STORAGE_KEY = 'bank_flow_analyzer_v1';
+    const PALETTE = [
+      '#4f46e5', '#06b6d4', '#f59e0b', '#ec4899', '#10b981',
+      '#8b5cf6', '#f97316', '#64748b', '#14b8a6', '#e11d48'
+    ];
+
+    const DEFAULT_RULES = {
+      '工资收入': ['工资', '薪资', '薪酬', '奖金', '分红', '利息', '报销', '退款', 'Salary', 'Payroll', 'Dividend'],
+      '餐饮美食': ['美团', '饿了么', '星巴克', '麦当劳', '肯德基', '大家乐', '大快活', '谭仔', '茶餐厅', '咖啡', '餐厅', 'foodpanda', 'Keeta', 'Starbucks', 'McDonald'],
+      '交通出行': ['地铁', '八达通', 'MTR', '滴滴', 'Uber', '打车', '高铁', '机票', '加油', '停车', '九巴', 'KMB', 'Octopus'],
+      '购物消费': ['淘宝', '京东', '拼多多', '亚马逊', '屈臣氏', '万宁', '优衣库', 'Apple', '百佳', '惠康', '超市', '7-11', 'OK便利店', 'PARKnSHOP', 'Wellcome', 'UNIQLO'],
+      '居住账单': ['房租', '租金', '管理费', '水电', '煤气', '电费', '宽带', '话费', '中移动', '港灯', '中电', 'Rent', 'CLP', 'HKT'],
+      '医疗健康': ['医院', '诊所', '药店', '体检', '牙科', '保险', '门诊', 'AIA', 'Bupa'],
+      '娱乐休闲': ['Netflix', 'Spotify', '电影', '游戏', '旅游', '酒店', '健身', 'KTV', 'Steam', 'Disney'],
+      '转账理财': ['转账', '理财', '基金', '股票', '定期', 'FPS', '转数快', 'Transfer']
+    };
+
+    const DEMO_TRANSACTIONS = [
+      // October 2026
+      { id: 'd1', date: '2026-10-01', description: '公司薪资发放 - Salary', type: 'income', amount: 32000, balance: 85420.50, category: '工资收入' },
+      { id: 'd2', date: '2026-10-02', description: '住宅租金 - Rent Payment', type: 'expense', amount: 11500, balance: 73920.50, category: '居住账单' },
+      { id: 'd3', date: '2026-10-03', description: '百佳超市 PARKnSHOP', type: 'expense', amount: 468.50, balance: 73452.00, category: '购物消费' },
+      { id: 'd4', date: '2026-10-05', description: '八达通自动增值 Octopus', type: 'expense', amount: 500, balance: 72952.00, category: '交通出行' },
+      { id: 'd5', date: '2026-10-07', description: '星巴克咖啡 Starbucks', type: 'expense', amount: 48, balance: 72904.00, category: '餐饮美食' },
+      { id: 'd6', date: '2026-10-09', description: '中电电费账单 CLP Power', type: 'expense', amount: 620.40, balance: 72283.60, category: '居住账单' },
+      { id: 'd7', date: '2026-10-12', description: 'Keeta 外卖午餐', type: 'expense', amount: 96.50, balance: 72187.10, category: '餐饮美食' },
+      { id: 'd8', date: '2026-10-15', description: 'Netflix 会员订阅', type: 'expense', amount: 93, balance: 72094.10, category: '娱乐休闲' },
+      { id: 'd9', date: '2026-10-18', description: '优衣库服饰 UNIQLO', type: 'expense', amount: 599, balance: 71495.10, category: '购物消费' },
+      { id: 'd10', date: '2026-10-20', description: 'AIA 医疗保险保费', type: 'expense', amount: 1280, balance: 70215.10, category: '医疗健康' },
+      { id: 'd11', date: '2026-10-23', description: '谭仔三哥米线晚餐', type: 'expense', amount: 72, balance: 70143.10, category: '餐饮美食' },
+      { id: 'd12', date: '2026-10-26', description: '项目绩效奖金 Bonus', type: 'income', amount: 3500, balance: 73643.10, category: '工资收入' },
+      { id: 'd13', date: '2026-10-29', description: '基金定投扣款 Transfer', type: 'expense', amount: 3000, balance: 70643.10, category: '转账理财' },
+
+      // November 2026
+      { id: 'd14', date: '2026-11-01', description: '公司薪资发放 - Salary', type: 'income', amount: 32000, balance: 102643.10, category: '工资收入' },
+      { id: 'd15', date: '2026-11-02', description: '住宅租金 - Rent Payment', type: 'expense', amount: 11500, balance: 91143.10, category: '居住账单' },
+      { id: 'd16', date: '2026-11-04', description: '宽带及手机话费 HKT', type: 'expense', amount: 368, balance: 90775.10, category: '居住账单' },
+      { id: 'd17', date: '2026-11-06', description: '惠康超市 Wellcome', type: 'expense', amount: 312.80, balance: 90462.30, category: '购物消费' },
+      { id: 'd18', date: '2026-11-08', description: '大家乐早餐', type: 'expense', amount: 42, balance: 90420.30, category: '餐饮美食' },
+      { id: 'd19', date: '2026-11-11', description: '淘宝双十一购物', type: 'expense', amount: 1850, balance: 88570.30, category: '购物消费' },
+      { id: 'd20', date: '2026-11-13', description: '八达通自动增值 Octopus', type: 'expense', amount: 500, balance: 88070.30, category: '交通出行' },
+      { id: 'd21', date: '2026-11-15', description: 'Netflix 会员订阅', type: 'expense', amount: 93, balance: 87977.30, category: '娱乐休闲' },
+      { id: 'd22', date: '2026-11-17', description: '牙科诊所洗牙检查', type: 'expense', amount: 680, balance: 87297.30, category: '医疗健康' },
+      { id: 'd23', date: '2026-11-20', description: 'AIA 医疗保险保费', type: 'expense', amount: 1280, balance: 86017.30, category: '医疗健康' },
+      { id: 'd24', date: '2026-11-22', description: 'Uber 出行车费', type: 'expense', amount: 145, balance: 85872.30, category: '交通出行' },
+      { id: 'd25', date: '2026-11-25', description: '公司差旅报销', type: 'income', amount: 1420, balance: 87292.30, category: '工资收入' },
+      { id: 'd26', date: '2026-11-28', description: '基金定投扣款 Transfer', type: 'expense', amount: 3000, balance: 84292.30, category: '转账理财' },
+
+      // December 2026
+      { id: 'd27', date: '2026-12-01', description: '公司薪资发放 - Salary', type: 'income', amount: 32000, balance: 116292.30, category: '工资收入' },
+      { id: 'd28', date: '2026-12-02', description: '住宅租金 - Rent Payment', type: 'expense', amount: 11500, balance: 104792.30, category: '居住账单' },
+      { id: 'd29', date: '2026-12-05', description: '百佳超市 PARKnSHOP', type: 'expense', amount: 526, balance: 104266.30, category: '购物消费' },
+      { id: 'd30', date: '2026-12-07', description: '星巴克咖啡 Starbucks', type: 'expense', amount: 52, balance: 104214.30, category: '餐饮美食' },
+      { id: 'd31', date: '2026-12-10', description: '中电电费账单 CLP Power', type: 'expense', amount: 495, balance: 103719.30, category: '居住账单' },
+      { id: 'd32', date: '2026-12-12', description: 'Apple Store 配件', type: 'expense', amount: 1499, balance: 102220.30, category: '购物消费' },
+      { id: 'd33', date: '2026-12-15', description: 'Netflix 会员订阅', type: 'expense', amount: 93, balance: 102127.30, category: '娱乐休闲' },
+      { id: 'd34', date: '2026-12-18', description: '高铁车票出行', type: 'expense', amount: 460, balance: 101667.30, category: '交通出行' },
+      { id: 'd35', date: '2026-12-20', description: 'AIA 医疗保险保费', type: 'expense', amount: 1280, balance: 100387.30, category: '医疗健康' },
+      { id: 'd36', date: '2026-12-22', description: '银行存款利息', type: 'income', amount: 315.60, balance: 100702.90, category: '工资收入' },
+      { id: 'd37', date: '2026-12-24', description: '节日聚餐餐厅', type: 'expense', amount: 880, balance: 99822.90, category: '餐饮美食' }
+    ];
+
+    // --- State ---
+    let state = {
+      transactions: [],
+      rules: {},
+      currency: 'HK$',
+      sourceLabel: '当前为示例数据（2026年10月 - 12月）',
+      activeTab: 'overview',
+      trendMode: 'month',
+      sortField: 'date',
+      sortDir: 'desc',
+      largeThreshold: 1000,
+      industry: 'general',
+      businessNote: '',
+      riskParams: { dayWindow: 2, tolPct: 0.05, minAmt: 1000 },
+      filters: {
+        startDate: '',
+        endDate: '',
+        type: 'all',
+        category: 'all',
+        search: ''
+      }
+    };
+
+    let trendChartInstance = null;
+    let categoryChartInstance = null;
+
+    // --- Helpers ---
+    function safeSave() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          transactions: state.transactions,
+          rules: state.rules,
+          currency: state.currency,
+          sourceLabel: state.sourceLabel,
+          largeThreshold: state.largeThreshold,
+          industry: state.industry,
+          businessNote: state.businessNote
+        }));
+      } catch (e) { /* ignore storage errors in restricted contexts */ }
+    }
+
+    function safeLoad() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.transactions) && parsed.transactions.length > 0) {
+          state.transactions = parsed.transactions;
+          state.rules = parsed.rules && Object.keys(parsed.rules).length ? parsed.rules : structuredClone(DEFAULT_RULES);
+          state.currency = parsed.currency || 'HK$';
+          state.sourceLabel = parsed.sourceLabel || '已加载本地保存的数据';
+          state.largeThreshold = Number(parsed.largeThreshold) >= 0 ? Number(parsed.largeThreshold) : 1000;
+          state.industry = parsed.industry || 'general';
+          state.businessNote = parsed.businessNote || '';
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    }
+
+    function fmtMoney(val, showSign = false) {
+      const num = Number(val) || 0;
+      const absStr = Math.abs(num).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const sign = num < 0 ? '-' : (showSign && num > 0 ? '+' : '');
+      return `${sign}${state.currency}${absStr}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function matchCategory(description, type) {
+      const desc = String(description || '').toLowerCase();
+      for (const [cat, keywords] of Object.entries(state.rules)) {
+        if (keywords.some(kw => kw && desc.includes(kw.toLowerCase()))) {
+          return cat;
+        }
+      }
+      return type === 'income' ? '其他收入' : '其他支出';
+    }
+
+    function parseNumber(raw) {
+      if (raw === null || raw === undefined) return NaN;
+      const cleaned = String(raw).replace(/[¥￥$,\s HKD CNY USD 港币 人民币]/gi, '').replace(/−/g, '-');
+      return parseFloat(cleaned);
+    }
+
+    function normalizeDate(raw) {
+      if (!raw) return '';
+      let s = String(raw).trim().replace(/[年月\/.]/g, '-').replace(/日/g, '');
+      const m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) {
+        return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      }
+      // Handle compact YYYYMMDD
+      const c = s.match(/^(\d{4})(\d{2})(\d{2})/);
+      if (c) return `${c[1]}-${c[2]}-${c[3]}`;
+      // Handle DD-MM-YYYY
+      const dmy = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+      if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+      return '';
+    }
+
+    function splitCsvLine(line, delimiter = ',') {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = !inQuotes; }
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
+    function parseStatementText(text) {
+      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.length) return [];
+
+      // Detect delimiter
+      const firstFew = lines.slice(0, Math.min(5, lines.length)).join('\n');
+      const tabCount = (firstFew.match(/\t/g) || []).length;
+      const commaCount = (firstFew.match(/,/g) || []).length;
+      const delimiter = tabCount > commaCount ? '\t' : ',';
+
+      let headerIdx = -1;
+      let headers = [];
+      const colMap = { date: -1, desc: -1, amount: -1, income: -1, expense: -1, type: -1, category: -1, balance: -1 };
+
+      // Find header row in first 10 lines
+      for (let i = 0; i < Math.min(10, lines.length); i++) {
+        const cols = splitCsvLine(lines[i], delimiter).map(c => c.replace(/^"|"$/g, '').trim());
+        const lower = cols.map(c => c.toLowerCase());
+        const dateI = lower.findIndex(c => /日期|date|时间|time/.test(c));
+        const descI = lower.findIndex(c => /摘要|描述|商户|对方|备注|说明|商品|description|memo|merchant|payee|narrative/.test(c));
+        const amtI = lower.findIndex(c => /^(金额|收支金额|交易金额|amount|value)$/.test(c) || (/金额|amount/.test(c) && !/余额|balance/.test(c)));
+        const incI = lower.findIndex(c => /收入|存入|借方发生|credit|deposit|inflow/.test(c));
+        const expI = lower.findIndex(c => /支出|取出|贷方发生|debit|withdrawal|outflow/.test(c));
+        if (dateI !== -1 && (amtI !== -1 || incI !== -1 || expI !== -1)) {
+          headerIdx = i;
+          headers = lower;
+          colMap.date = dateI;
+          colMap.desc = descI;
+          colMap.amount = amtI;
+          colMap.income = incI;
+          colMap.expense = expI;
+          colMap.type = lower.findIndex(c => /收支|类型|方向|type/.test(c));
+          colMap.category = lower.findIndex(c => /分类|类别|category/.test(c));
+          colMap.balance = lower.findIndex(c => /余额|balance/.test(c));
+          break;
+        }
+      }
+
+      const parsed = [];
+      const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
+
+      for (let i = startRow; i < lines.length; i++) {
+        const cols = splitCsvLine(lines[i], delimiter).map(c => c.replace(/^"|"$/g, '').trim());
+        if (cols.length < 2) continue;
+
+        let date = '', desc = '', amount = NaN, type = 'expense', balance = null, category = '';
+
+        if (headerIdx !== -1) {
+          date = normalizeDate(cols[colMap.date]);
+          desc = colMap.desc !== -1 ? cols[colMap.desc] : (cols.find((c, idx) => idx !== colMap.date && !/^[-+]?\d/.test(c)) || '未命名交易');
+          if (colMap.balance !== -1) {
+            const b = parseNumber(cols[colMap.balance]);
+            if (!isNaN(b)) balance = b;
+          }
+          if (colMap.category !== -1) category = cols[colMap.category];
+
+          if (colMap.amount !== -1) {
+            const rawAmt = parseNumber(cols[colMap.amount]);
+            if (!isNaN(rawAmt)) {
+              amount = Math.abs(rawAmt);
+              const typeStr = colMap.type !== -1 ? cols[colMap.type] : '';
+              if (/收入|存入|credit|in/i.test(typeStr)) type = 'income';
+              else if (/支出|取出|debit|out/i.test(typeStr)) type = 'expense';
+              else type = rawAmt >= 0 ? 'income' : 'expense';
+            }
+          } else {
+            const inc = colMap.income !== -1 ? parseNumber(cols[colMap.income]) : NaN;
+            const exp = colMap.expense !== -1 ? parseNumber(cols[colMap.expense]) : NaN;
+            if (!isNaN(inc) && inc !== 0) { type = 'income'; amount = Math.abs(inc); }
+            else if (!isNaN(exp) && exp !== 0) { type = 'expense'; amount = Math.abs(exp); }
+          }
+        } else {
+          // Headerless fallback: expect [date, desc, amount, (optional balance)]
+          date = normalizeDate(cols[0]);
+          if (!date) continue;
+          desc = cols[1] || '未命名交易';
+          const rawAmt = parseNumber(cols[2]);
+          if (isNaN(rawAmt)) continue;
+          amount = Math.abs(rawAmt);
+          type = rawAmt >= 0 ? 'income' : 'expense';
+          if (cols[3]) {
+            const b = parseNumber(cols[3]);
+            if (!isNaN(b)) balance = b;
+          }
+        }
+
+        if (!date || isNaN(amount) || amount <= 0) continue;
+        const finalCat = category || matchCategory(desc, type);
+        parsed.push({
+          id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          date,
+          description: desc || '未命名交易',
+          type,
+          amount: Math.round(amount * 100) / 100,
+          balance: balance !== null ? Math.round(balance * 100) / 100 : null,
+          category: finalCat
+        });
+      }
+      return parsed;
+    }
+
+    function getFilteredTransactions() {
+      const { startDate, endDate, type, category, search } = state.filters;
+      const kw = search.trim().toLowerCase();
+      return state.transactions.filter(tx => {
+        if (startDate && tx.date < startDate) return false;
+        if (endDate && tx.date > endDate) return false;
+        if (type !== 'all' && tx.type !== type) return false;
+        if (category !== 'all' && tx.category !== category) return false;
+        if (kw && !(`${tx.description} ${tx.category}`.toLowerCase().includes(kw))) return false;
+        return true;
+      }).sort((a, b) => {
+        const dir = state.sortDir === 'asc' ? 1 : -1;
+        if (state.sortField === 'amount') {
+          return (a.amount - b.amount) * dir;
+        }
+        return a.date.localeCompare(b.date) * dir || a.id.localeCompare(b.id) * dir;
+      });
+    }
+
+    function getAllCategories() {
+      const set = new Set(Object.keys(state.rules));
+      state.transactions.forEach(t => set.add(t.category));
+      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    }
+
+    function getCategoryColor(cat) {
+      const cats = getAllCategories();
+      const idx = cats.indexOf(cat);
+      return PALETTE[(idx >= 0 ? idx : 0) % PALETTE.length];
+    }
+
+    // --- Rendering ---
+    function renderCategoryFilter() {
+      const sel = document.getElementById('filterCategory');
+      const prev = state.filters.category;
+      const cats = Array.from(new Set(state.transactions.map(t => t.category))).filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+      sel.innerHTML = `<option value="all">全部分类</option>` + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (cats.includes(prev)) sel.value = prev;
+      else { sel.value = 'all'; state.filters.category = 'all'; }
+    }
+
+    function renderKPIs(txs) {
+      let income = 0, expense = 0, incCount = 0, expCount = 0;
+      const dates = new Set();
+      txs.forEach(t => {
+        dates.add(t.date);
+        if (t.type === 'income') { income += t.amount; incCount++; }
+        else { expense += t.amount; expCount++; }
+      });
+      const net = income - expense;
+      const savingsRate = income > 0 ? ((net / income) * 100) : 0;
+
+      // Span days between min and max date for realistic daily average
+      let daySpan = 1;
+      if (txs.length > 1) {
+        const sortedDates = Array.from(dates).sort();
+        const d1 = new Date(sortedDates[0]);
+        const d2 = new Date(sortedDates[sortedDates.length - 1]);
+        const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+        daySpan = Math.max(1, diff);
+      }
+      const dailyAvg = expense / daySpan;
+
+      document.getElementById('kpiIncome').textContent = fmtMoney(income);
+      document.getElementById('kpiIncomeCount').textContent = `${incCount} 笔流入`;
+      document.getElementById('kpiExpense').textContent = fmtMoney(expense);
+      document.getElementById('kpiExpenseCount').textContent = `${expCount} 笔流出`;
+
+      const netEl = document.getElementById('kpiNet');
+      netEl.textContent = fmtMoney(net, true);
+      netEl.className = `text-xl sm:text-2xl font-bold tabular-nums truncate ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      document.getElementById('kpiSavingsRate').textContent = income > 0 ? `结余率 ${savingsRate.toFixed(1)}%` : '暂无收入计算结余率';
+
+      document.getElementById('kpiDailyAvg').textContent = fmtMoney(dailyAvg);
+      document.getElementById('kpiTotalCount').textContent = `共 ${txs.length} 笔 · ${daySpan} 天跨度`;
+    }
+
+    function renderTrendChart(txs) {
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      const grouped = new Map();
+      txs.forEach(t => {
+        const key = state.trendMode === 'month' ? t.date.slice(0, 7) : t.date;
+        if (!grouped.has(key)) grouped.set(key, { income: 0, expense: 0 });
+        grouped.get(key)[t.type] += t.amount;
+      });
+      const labels = Array.from(grouped.keys()).sort();
+      const incData = labels.map(k => Math.round(grouped.get(k).income * 100) / 100);
+      const expData = labels.map(k => Math.round(grouped.get(k).expense * 100) / 100);
+      const netData = labels.map((_, i) => Math.round((incData[i] - expData[i]) * 100) / 100);
+
+      if (trendChartInstance) trendChartInstance.destroy();
+      trendChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '收入',
+              data: incData,
+              backgroundColor: 'rgba(16, 185, 129, 0.85)',
+              borderRadius: 6,
+              maxBarThickness: 36,
+              order: 2
+            },
+            {
+              label: '支出',
+              data: expData,
+              backgroundColor: 'rgba(244, 63, 94, 0.82)',
+              borderRadius: 6,
+              maxBarThickness: 36,
+              order: 2
+            },
+            {
+              label: '净结余',
+              data: netData,
+              type: 'line',
+              borderColor: '#4f46e5',
+              backgroundColor: '#4f46e5',
+              borderWidth: 2,
+              tension: 0.35,
+              pointRadius: 3.5,
+              pointHoverRadius: 5,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { boxWidth: 10, usePointStyle: true, font: { size: 12 } }
+            },
+            tooltip: {
+              callbacks: {
+                label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { size: 11 },
+                callback: (v) => v >= 10000 ? `${state.currency}${(v / 10000).toFixed(1)}万` : `${state.currency}${v}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderCategoryChart(txs) {
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      const expMap = new Map();
+      let totalExp = 0;
+      txs.filter(t => t.type === 'expense').forEach(t => {
+        expMap.set(t.category, (expMap.get(t.category) || 0) + t.amount);
+        totalExp += t.amount;
+      });
+
+      const entries = Array.from(expMap.entries()).sort((a, b) => b[1] - a[1]);
+      const labels = entries.map(e => e[0]);
+      const values = entries.map(e => Math.round(e[1] * 100) / 100);
+      const colors = labels.map(c => getCategoryColor(c));
+
+      if (categoryChartInstance) categoryChartInstance.destroy();
+      categoryChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels.length ? labels : ['暂无支出'],
+          datasets: [{
+            data: values.length ? values : [1],
+            backgroundColor: values.length ? colors : ['#e2e8f0'],
+            borderWidth: 2,
+            borderColor: '#ffffff',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          onClick: (_, elements) => {
+            if (!elements.length || !labels.length) return;
+            const cat = labels[elements[0].index];
+            state.filters.category = state.filters.category === cat ? 'all' : cat;
+            document.getElementById('filterCategory').value = state.filters.category;
+            renderAll();
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: values.length > 0,
+              callbacks: {
+                label: (c) => {
+                  const pct = totalExp > 0 ? ((c.parsed / totalExp) * 100).toFixed(1) : '0.0';
+                  return `${c.label}: ${fmtMoney(c.parsed)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      const legendEl = document.getElementById('categoryLegend');
+      if (!entries.length) {
+        legendEl.innerHTML = `<div class="text-slate-400 text-center py-3">当前筛选范围内无支出记录</div>`;
+        return;
+      }
+      legendEl.innerHTML = entries.map(([cat, amt]) => {
+        const pct = totalExp > 0 ? ((amt / totalExp) * 100).toFixed(1) : '0.0';
+        const color = getCategoryColor(cat);
+        return `
+          <button data-cat="${escapeHtml(cat)}" class="cat-legend-btn w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 transition text-left">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
+              <span class="truncate text-slate-700 font-medium">${escapeHtml(cat)}</span>
+            </span>
+            <span class="shrink-0 tabular-nums text-slate-600">${fmtMoney(amt)} <span class="text-slate-400">(${pct}%)</span></span>
+          </button>`;
+      }).join('');
+
+      legendEl.querySelectorAll('.cat-legend-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.cat;
+          state.filters.category = state.filters.category === cat ? 'all' : cat;
+          document.getElementById('filterCategory').value = state.filters.category;
+          renderAll();
+        });
+      });
+    }
+
+    function renderInsights(txs) {
+      // Top 5 Merchants / Descriptions
+      const merchantMap = new Map();
+      let maxAmt = 0;
+      txs.filter(t => t.type === 'expense').forEach(t => {
+        const key = t.description;
+        merchantMap.set(key, (merchantMap.get(key) || 0) + t.amount);
+      });
+      const top5 = Array.from(merchantMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      if (top5.length) maxAmt = top5[0][1];
+
+      const topEl = document.getElementById('topMerchantsList');
+      if (!top5.length) {
+        topEl.innerHTML = `<div class="text-xs text-slate-400 py-6 text-center">暂无支出数据</div>`;
+      } else {
+        topEl.innerHTML = top5.map(([desc, amt], i) => {
+          const pct = maxAmt > 0 ? Math.max(4, (amt / maxAmt) * 100) : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="flex items-center gap-2 min-w-0">
+                  <span class="w-4 h-4 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold flex items-center justify-center shrink-0">${i + 1}</span>
+                  <span class="font-medium text-slate-800 truncate">${escapeHtml(desc)}</span>
+                </span>
+                <span class="font-semibold text-slate-900 tabular-nums shrink-0 ml-2">${fmtMoney(amt)}</span>
+              </div>
+              <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-indigo-500 rounded-full transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Large expenses
+      const threshold = Number(state.largeThreshold) || 0;
+      const largeTxs = txs.filter(t => t.type === 'expense' && t.amount >= threshold).sort((a, b) => b.amount - a.amount).slice(0, 6);
+      const largeEl = document.getElementById('largeTxList');
+      if (!largeTxs.length) {
+        largeEl.innerHTML = `<div class="text-xs text-slate-400 py-6 text-center">没有单笔 ≥ ${fmtMoney(threshold)} 的支出</div>`;
+      } else {
+        largeEl.innerHTML = largeTxs.map(t => `
+          <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-medium text-slate-800 truncate">${escapeHtml(t.description)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${t.date} · ${escapeHtml(t.category)}</div>
+            </div>
+            <span class="font-semibold text-rose-600 tabular-nums shrink-0">-${fmtMoney(t.amount)}</span>
+          </div>`).join('');
+      }
+    }
+
+    function renderTxTable(txs) {
+      const tbody = document.getElementById('txTableBody');
+      const emptyEl = document.getElementById('txEmptyState');
+      document.getElementById('tabTxCount').textContent = txs.length;
+
+      document.getElementById('sortDateIcon').textContent = state.sortField === 'date' ? (state.sortDir === 'asc' ? '↑' : '↓') : '↕';
+      document.getElementById('sortAmountIcon').textContent = state.sortField === 'amount' ? (state.sortDir === 'asc' ? '↑' : '↓') : '↕';
+
+      if (!txs.length) {
+        tbody.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      const allCats = getAllCategories();
+      tbody.innerHTML = txs.map(t => {
+        const catColor = getCategoryColor(t.category);
+        const options = allCats.map(c => `<option value="${escapeHtml(c)}" ${c === t.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-4 py-2.5 text-xs text-slate-600 tabular-nums whitespace-nowrap">${t.date}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-800 max-w-xs truncate" title="${escapeHtml(t.description)}">${escapeHtml(t.description)}</td>
+            <td class="px-4 py-2.5">
+              <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-slate-200 bg-white">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${catColor}"></span>
+                <select data-id="${escapeHtml(t.id)}" class="tx-cat-select text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer max-w-[100px]">
+                  ${options}
+                </select>
+              </div>
+            </td>
+            <td class="px-4 py-2.5 text-center">
+              <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${t.type === 'income' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                ${t.type === 'income' ? '收入' : '支出'}
+              </span>
+            </td>
+            <td class="px-4 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
+              ${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}
+            </td>
+            <td class="px-4 py-2.5 text-right text-xs text-slate-500 tabular-nums whitespace-nowrap">
+              ${t.balance !== null && t.balance !== undefined ? fmtMoney(t.balance) : '—'}
+            </td>
+            <td class="px-4 py-2.5 text-center">
+              <button data-del-id="${escapeHtml(t.id)}" title="删除此笔" class="tx-del-btn p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.tx-cat-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const id = e.target.dataset.id;
+          const tx = state.transactions.find(item => item.id === id);
+          if (tx) {
+            tx.category = e.target.value;
+            safeSave();
+            renderAll();
+            showToast(`已更新分类为「${tx.category}」`, 'success');
+          }
+        });
+      });
+
+      tbody.querySelectorAll('.tx-del-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.dataset.delId;
+          state.transactions = state.transactions.filter(item => item.id !== id);
+          safeSave();
+          renderAll();
+          showToast('已删除该笔交易', 'info');
+        });
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderRules() {
+      const grid = document.getElementById('rulesGrid');
+      const entries = Object.entries(state.rules);
+      if (!entries.length) {
+        grid.innerHTML = `<div class="col-span-2 text-center text-xs text-slate-400 py-6">暂无规则，请在上方添加</div>`;
+        return;
+      }
+      grid.innerHTML = entries.map(([cat, kws]) => {
+        const color = getCategoryColor(cat);
+        return `
+          <div class="border border-slate-200/80 rounded-xl p-3.5 bg-slate-50/50 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${color}"></span>
+                <span class="text-sm font-semibold text-slate-800">${escapeHtml(cat)}</span>
+              </div>
+              <button data-del-rule="${escapeHtml(cat)}" class="rule-del-btn text-xs text-slate-400 hover:text-rose-600 transition">删除规则</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${kws.map(kw => `<span class="px-2 py-0.5 text-[11px] rounded-md bg-white border border-slate-200 text-slate-600">${escapeHtml(kw)}</span>`).join('')}
+            </div>
+          </div>`;
+      }).join('');
+
+      grid.querySelectorAll('.rule-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.delRule;
+          delete state.rules[cat];
+          safeSave();
+          renderRules();
+          showToast(`已删除分类规则「${cat}」`, 'info');
+        });
+      });
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.tab-btn, .mobile-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = `tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5 ${
+          active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+        }`;
+      });
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = `mobile-tab-btn relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition ${
+          active ? 'text-indigo-600' : 'text-slate-500'
+        }`;
+      });
+      document.querySelectorAll('.trend-btn').forEach(btn => {
+        const active = btn.dataset.trend === state.trendMode;
+        btn.className = `trend-btn px-2.5 py-1 rounded-md transition ${
+          active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+        }`;
+      });
+
+      document.getElementById('view-overview').classList.toggle('hidden', state.activeTab !== 'overview');
+      document.getElementById('view-transactions').classList.toggle('hidden', state.activeTab !== 'transactions');
+      document.getElementById('view-risk').classList.toggle('hidden', state.activeTab !== 'risk');
+      document.getElementById('view-rules').classList.toggle('hidden', state.activeTab !== 'rules');
+      document.getElementById('filterBar').classList.toggle('hidden', state.activeTab === 'rules');
+    }
+
+    // --- Business Overview & Industry Analysis ---
+    const INDUSTRY_PROFILES = {
+      general: {
+        name: '通用经营',
+        marginWarn: 10, marginGood: 20,
+        focusHint: '重点关注月度净现金流稳定性、单一收入来源依赖度与固定成本占比。',
+        costTips: '建议将主要支出划分为固定成本（房租、订阅、保费）与变动成本，优先压降低ROI的大额非刚性开支。'
+      },
+      fnb: {
+        name: '餐饮 / 茶饮 / 外卖',
+        marginWarn: 8, marginGood: 18,
+        focusHint: '餐饮行业现金流周转快，但房租、食材与平台抽佣容易吞噬利润；需盯紧日均流水与高峰/淡季波动。',
+        costTips: '核查高频食材采购与外卖平台结算周期，确保账面净结余率稳定覆盖下月租金与备货资金。'
+      },
+      retail: {
+        name: '零售 / 电商 / 批发',
+        marginWarn: 10, marginGood: 22,
+        focusHint: '电商与零售重在周转率与毛利覆盖退货/推广损耗，大额集中支出往往对应备货或投放周期。',
+        costTips: '留意大额采购支出是否与后续入账节奏匹配，避免压货导致短期流动资金紧张。'
+      },
+      freelance: {
+        name: '自由职业 / 设计 / 咨询 / IT',
+        marginWarn: 25, marginGood: 45,
+        focusHint: '轻资产服务型收入笔均金额较高、但项目回款周期往往不均匀，客户集中度与淡季储备尤为关键。',
+        costTips: '建议预留 3–6 个月固定生活/工具订阅支出作为安全垫，并留意软件、云服务与税费的定期支出。'
+      },
+      service: {
+        name: '实体门店 / 美容 / 健身 / 培训',
+        marginWarn: 12, marginGood: 25,
+        focusHint: '门店型服务业固定成本刚性强，如存在预收款/充值会员，需区分“当期可支配利润”与“待履约负债”。',
+        costTips: '定期复盘房租、水电、人工/推广占比，保持账面现金至少可覆盖 2–3 个月刚性开支。'
+      },
+      trade: {
+        name: '工程 / 制造 / 供应链 / 贸易',
+        marginWarn: 8, marginGood: 15,
+        focusHint: '该类行业单笔流水体量大、垫资与账期特征明显，账面现金流波动幅度通常大于零售行业。',
+        costTips: '重点跟踪上下游单一对手方占比及大额往来间隔，防范回款延迟带来的阶段性资金缺口。'
+      },
+      logistics: {
+        name: '物流 / 配送 / 出行',
+        marginWarn: 10, marginGood: 20,
+        focusHint: '周转高频、油电/通行/维保等变动成本占比高，单日及月度出勤稳定性直接决定净收益。',
+        costTips: '建议跟踪固定车辆/设备支出与油电/通行成本占比，优化低效订单时段以提升净结余。'
+      },
+      personal: {
+        name: '个人 / 家庭日常消费',
+        marginWarn: 10, marginGood: 25,
+        focusHint: '以收支平衡与储蓄率为核心，区分刚性账单（房租、水电、保险）与弹性消费（餐饮、购物、娱乐）。',
+        costTips: '建议将结余优先配置应急储备，关注高频小额消费与周期性订阅累加带来的隐形支出。'
+      }
+    };
+
+    let lastBizReportPlainText = '';
+
+    function generateBusinessReport(txs, industryKey, note) {
+      const profile = INDUSTRY_PROFILES[industryKey] || INDUSTRY_PROFILES.general;
+      if (!txs.length) {
+        return {
+          badgeText: '暂无数据',
+          badgeClass: 'bg-slate-100 text-slate-500',
+          summary: '当前筛选范围内暂无交易流水，请先导入账单或重置筛选条件后再生成经营概述。',
+          metrics: [],
+          bullets: [],
+          plainText: ''
+        };
+      }
+
+      const incomes = txs.filter(t => t.type === 'income');
+      const expenses = txs.filter(t => t.type === 'expense');
+      const totalIn = incomes.reduce((s, t) => s + t.amount, 0);
+      const totalOut = expenses.reduce((s, t) => s + t.amount, 0);
+      const net = totalIn - totalOut;
+      const marginRate = totalIn > 0 ? (net / totalIn) * 100 : null;
+
+      const sortedDates = Array.from(new Set(txs.map(t => t.date))).sort();
+      const startDate = sortedDates[0];
+      const endDate = sortedDates[sortedDates.length - 1];
+      const daySpan = Math.max(1, Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1);
+      const monthCount = Math.max(1, Math.round((daySpan / 30) * 10) / 10);
+      const monthlyIn = totalIn / monthCount;
+      const monthlyOut = totalOut / monthCount;
+      const avgIn = incomes.length ? totalIn / incomes.length : 0;
+      const avgOut = expenses.length ? totalOut / expenses.length : 0;
+
+      // Monthly stability
+      const monthMap = new Map();
+      txs.forEach(t => {
+        const m = t.date.slice(0, 7);
+        if (!monthMap.has(m)) monthMap.set(m, { in: 0, out: 0 });
+        if (t.type === 'income') monthMap.get(m).in += t.amount;
+        else monthMap.get(m).out += t.amount;
+      });
+      const months = Array.from(monthMap.keys()).sort();
+      let stabilityText = '';
+      if (months.length >= 2) {
+        const inVals = months.map(m => monthMap.get(m).in);
+        const maxM = Math.max(...inVals);
+        const minM = Math.min(...inVals);
+        if (minM > 0) {
+          const ratio = (maxM / minM).toFixed(2);
+          stabilityText = `跨 ${months.length} 个月，月度最高收入为最低月的 ${ratio} 倍（${ratio <= 1.3 ? '表现平稳' : ratio <= 2.0 ? '存在一定周期波动' : '波动较大'}）。`;
+        } else {
+          stabilityText = `跨 ${months.length} 个月，部分月份无入账记录，收入呈阶段性/间歇性特征。`;
+        }
+      } else {
+        stabilityText = `当前仅覆盖 ${months.length} 个自然月（共 ${daySpan} 天），导入更长周期可观察季节性波动。`;
+      }
+
+      // Income concentration
+      const inSourceMap = new Map();
+      incomes.forEach(t => inSourceMap.set(t.description, (inSourceMap.get(t.description) || 0) + t.amount));
+      const topInSources = Array.from(inSourceMap.entries()).sort((a, b) => b[1] - a[1]);
+      const top1InShare = (totalIn > 0 && topInSources.length) ? (topInSources[0][1] / totalIn) * 100 : 0;
+
+      // Expense categories
+      const catOutMap = new Map();
+      expenses.forEach(t => catOutMap.set(t.category, (catOutMap.get(t.category) || 0) + t.amount));
+      const topCats = Array.from(catOutMap.entries()).sort((a, b) => b[1] - a[1]);
+      const topCatSummary = topCats.slice(0, 3).map(([c, v]) => `${c}（${totalOut > 0 ? ((v / totalOut) * 100).toFixed(1) : '0.0'}%）`).join('、');
+
+      // Fixed/recurring hint
+      const fixedKw = /(房租|租金|管理费|水电|煤气|电费|宽带|话费|保险|保费|订阅|Netflix|Spotify|Rent|CLP|HKT|AIA|Bupa)/i;
+      const fixedOut = expenses.filter(t => fixedKw.test(t.description) || t.category === '居住账单').reduce((s, t) => s + t.amount, 0);
+      const fixedRatio = totalOut > 0 ? (fixedOut / totalOut) * 100 : 0;
+
+      // Small high-frequency expenses
+      const smallExpCount = expenses.filter(t => t.amount <= 100).length;
+      const smallExpPct = expenses.length ? ((smallExpCount / expenses.length) * 100).toFixed(0) : '0';
+
+      // Health badge
+      let badgeText = '暂无流入', badgeClass = 'bg-slate-100 text-slate-600';
+      if (totalIn > 0) {
+        if (net < 0) { badgeText = '收不抵支·需预警'; badgeClass = 'bg-rose-50 text-rose-700 border border-rose-200'; }
+        else if (marginRate < profile.marginWarn) { badgeText = '紧平衡·利润偏薄'; badgeClass = 'bg-amber-50 text-amber-700 border border-amber-200'; }
+        else if (marginRate >= profile.marginGood) { badgeText = '现金流健康'; badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200'; }
+        else { badgeText = '经营平稳'; badgeClass = 'bg-indigo-50 text-indigo-700 border border-indigo-200'; }
+      }
+
+      const notePart = note ? `（备注：${note}）` : '';
+      const marginDesc = marginRate !== null ? `净结余率约 ${marginRate.toFixed(1)}%` : '期间无收入入账';
+      const summary = `按【${profile.name}】视角${notePart}，在 ${startDate} 至 ${endDate}（共 ${daySpan} 天）内，累计流入 ${fmtMoney(totalIn)}、流出 ${fmtMoney(totalOut)}，净现金流 ${fmtMoney(net, true)}（${marginDesc}）。${profile.focusHint}`;
+
+      const metrics = [
+        { label: '折算月均流入', value: fmtMoney(monthlyIn), sub: `${incomes.length} 笔入账` },
+        { label: '净结余率', value: marginRate !== null ? `${marginRate.toFixed(1)}%` : '—', sub: `月均流出 ${fmtMoney(monthlyOut)}` },
+        { label: '笔均入账 / 出账', value: totalIn > 0 ? fmtMoney(avgIn) : '—', sub: `笔均支出 ${fmtMoney(avgOut)}` },
+        { label: '刚性账单占比', value: `${fixedRatio.toFixed(1)}%`, sub: `固定支出约 ${fmtMoney(fixedOut)}` }
+      ];
+
+      const bullets = [];
+      bullets.push({
+        title: '盈利与现金流稳定性',
+        color: net >= 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-100' : 'text-rose-700 bg-rose-50 border-rose-100',
+        body: `${net >= 0 ? '周期内实现正向净现金流' : '周期内出现净流出缺口'} ${fmtMoney(net, true)}。${stabilityText}`
+      });
+
+      if (incomes.length > 0) {
+        const concWarn = top1InShare >= 60 ? '单一来源依赖度较高，若对方结算延迟或流失将直接影响现金流。' : '收入来源分散度尚可，抗单一风险能力较稳健。';
+        bullets.push({
+          title: '收入结构与集中度',
+          color: top1InShare >= 60 ? 'text-amber-700 bg-amber-50 border-amber-100' : 'text-indigo-700 bg-indigo-50 border-indigo-100',
+          body: `最大入账项「${topInSources[0][0]}」占总收入 ${top1InShare.toFixed(1)}%（共 ${fmtMoney(topInSources[0][1])}）。${concWarn}`
+        });
+      }
+
+      if (expenses.length > 0) {
+        bullets.push({
+          title: '支出结构与成本特征',
+          color: 'text-slate-700 bg-slate-50 border-slate-200/80',
+          body: `前三大支出分类为：${topCatSummary || '暂无'}。刚性/周期账单约占总支出 ${fixedRatio.toFixed(1)}%，小额高频支出（≤${state.currency}100）占支出笔数的 ${smallExpPct}%。`
+        });
+      }
+
+      // Dynamic actionable tips
+      const tips = [profile.costTips];
+      if (net < 0) tips.push('当前呈净流出状态，建议立即核查前三大支出分类并暂停非必要大额采购/弹性开支。');
+      else if (fixedRatio >= 50) tips.push('刚性账单占总支出超过一半，经营弹性偏弱，可评估租金、保费或订阅项目是否有优化空间。');
+      else if (marginRate !== null && marginRate < profile.marginWarn) tips.push(`净结余率低于【${profile.name}】常见参考线（约 ${profile.marginWarn}%），建议提升客单价或排查隐性损耗。`);
+
+      bullets.push({
+        title: '实操建议',
+        color: 'text-violet-700 bg-violet-50 border-violet-100',
+        body: tips.join(' ')
+      });
+
+      const plainText = [
+        `【行业经营概况分析 — ${profile.name}】`,
+        `状态评估：${badgeText}`,
+        summary,
+        '',
+        ...bullets.map(b => `• ${b.title}：${b.body}`),
+        '',
+        '注：以上分析仅基于当前导入/筛选的本地流水计算，供参考，不构成正式财务或信贷意见。'
+      ].join('\n');
+
+      return { badgeText, badgeClass, summary, metrics, bullets, plainText };
+    }
+
+    function renderBusinessOverview(txs) {
+      const selectEl = document.getElementById('bizIndustrySelect');
+      const noteEl = document.getElementById('bizNoteInput');
+      if (selectEl) selectEl.value = state.industry;
+      if (noteEl && document.activeElement !== noteEl) noteEl.value = state.businessNote;
+
+      const report = generateBusinessReport(txs, state.industry, state.businessNote.trim());
+      lastBizReportPlainText = report.plainText;
+
+      const badgeEl = document.getElementById('bizHealthBadge');
+      badgeEl.textContent = report.badgeText;
+      badgeEl.className = `text-[11px] font-semibold px-2.5 py-1 rounded-full ${report.badgeClass}`;
+
+      const contentEl = document.getElementById('bizReportContent');
+      if (!report.metrics.length) {
+        contentEl.innerHTML = `<div class="text-xs text-slate-500 bg-slate-50 rounded-xl p-4">${escapeHtml(report.summary)}</div>`;
+        return;
+      }
+
+      contentEl.innerHTML = `
+        <div class="text-xs sm:text-sm text-slate-700 leading-relaxed bg-slate-50/90 border border-slate-200/70 rounded-xl p-3.5">
+          ${escapeHtml(report.summary)}
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          ${report.metrics.map(m => `
+            <div class="rounded-xl border border-slate-200/70 bg-white px-3 py-2.5">
+              <div class="text-[11px] text-slate-500">${escapeHtml(m.label)}</div>
+              <div class="text-sm sm:text-base font-bold text-slate-900 tabular-nums mt-0.5 truncate">${escapeHtml(m.value)}</div>
+              <div class="text-[11px] text-slate-400 tabular-nums truncate">${escapeHtml(m.sub)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          ${report.bullets.map(b => `
+            <div class="rounded-xl border p-3 text-xs leading-relaxed ${b.color}">
+              <div class="font-semibold mb-1">${escapeHtml(b.title)}</div>
+              <div class="opacity-90">${escapeHtml(b.body)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <p class="text-[11px] text-slate-400">说明：分析结果完全基于当前筛选范围内的真实流水在本地计算，仅供经营自查参考。</p>
+      `;
+    }
+
+    // --- Bank Credit Risk Screening Engine ---
+    let lastRiskReportPlainText = '';
+    const expandedRiskRules = new Set();
+
+    function daysBetween(d1, d2) {
+      const t1 = new Date(d1 + 'T00:00:00').getTime();
+      const t2 = new Date(d2 + 'T00:00:00').getTime();
+      return Math.abs(Math.round((t2 - t1) / 86400000));
+    }
+
+    function runRiskScreening(txs, params) {
+      const { dayWindow, tolPct, minAmt } = params;
+      const incomes = txs.filter(t => t.type === 'income');
+      const expenses = txs.filter(t => t.type === 'expense');
+      const totalIn = incomes.reduce((s, t) => s + t.amount, 0);
+      const totalOut = expenses.reduce((s, t) => s + t.amount, 0);
+      const rules = [];
+
+      // Rule 1: Fast-in / Fast-out (疑似流水虚增 / 快进快出对倒)
+      const matchedExpIds = new Set();
+      const roundTripHits = [];
+      let roundTripAmt = 0;
+
+      for (const inc of incomes) {
+        if (inc.amount < minAmt) continue;
+        // Find closest expense within dayWindow and amount tolerance
+        let best = null;
+        let bestDiff = Infinity;
+        for (const exp of expenses) {
+          if (matchedExpIds.has(exp.id)) continue;
+          if (exp.date < inc.date) continue; // inflow first then outflow
+          const dDiff = daysBetween(inc.date, exp.date);
+          if (dDiff > dayWindow) continue;
+          const aDiff = Math.abs(exp.amount - inc.amount) / inc.amount;
+          if (aDiff <= tolPct && aDiff < bestDiff) {
+            bestDiff = aDiff;
+            best = exp;
+          }
+        }
+        if (best) {
+          matchedExpIds.add(best.id);
+          roundTripAmt += Math.min(inc.amount, best.amount);
+          roundTripHits.push({
+            date: inc.date,
+            description: `进：${inc.description}  →  出：${best.description}（${best.date}）`,
+            type: 'pair',
+            amount: inc.amount,
+            note: `差额 ${(bestDiff * 100).toFixed(1)}% · T+${daysBetween(inc.date, best.date)}`
+          });
+        }
+      }
+
+      const rtShare = totalIn > 0 ? (roundTripAmt / totalIn) * 100 : 0;
+      let rtLevel = 'none', rtScore = 0;
+      if (roundTripHits.length >= 5 || rtShare >= 25) { rtLevel = 'high'; rtScore = 30; }
+      else if (roundTripHits.length >= 2 || rtShare >= 10) { rtLevel = 'medium'; rtScore = 18; }
+      else if (roundTripHits.length === 1) { rtLevel = 'low'; rtScore = 8; }
+
+      rules.push({
+        id: 'fast_inout',
+        title: '疑似流水虚增 / 快进快出（对倒嫌疑）',
+        desc: `筛查 ${dayWindow === 0 ? '当天' : dayWindow + ' 天内'} 金额相近（误差 ≤${Math.round(tolPct * 100)}%）、单笔 ≥${fmtMoney(minAmt)} 的“先入后出”配对交易。`,
+        level: rtLevel,
+        score: rtScore,
+        count: roundTripHits.length,
+        amount: roundTripAmt,
+        extra: totalIn > 0 ? `占总流入 ${rtShare.toFixed(1)}%` : '',
+        hits: roundTripHits.sort((a, b) => b.amount - a.amount)
+      });
+
+      // Rule 2: Suspected Credit Card Cash-out / Large Round POS Amounts (疑似信用卡套现 / 大额整额)
+      const safeFixedKw = /(房租|租金|管理费|工资|薪资|薪酬|奖金|定期|基金|理财|转账|保险|保费|Rent|Salary|Payroll|Transfer)/i;
+      const roundHits = [];
+      const merchantRoundCount = new Map();
+      expenses.forEach(e => {
+        if (safeFixedKw.test(e.description) || ['居住账单', '转账理财', '工资收入'].includes(e.category)) return;
+        const isLargeRound = e.amount >= minAmt && (e.amount % 1000 === 0 || (e.amount >= 2000 && e.amount % 500 === 0));
+        const intAmt = Math.round(e.amount);
+        const isNearRound = e.amount >= 500 && Math.abs(e.amount - intAmt) < 0.01 && (intAmt % 100 === 99 || intAmt % 100 === 98 || intAmt % 100 === 88);
+        if (isLargeRound || isNearRound) {
+          merchantRoundCount.set(e.description, (merchantRoundCount.get(e.description) || 0) + 1);
+          roundHits.push({
+            date: e.date,
+            description: e.description,
+            type: 'expense',
+            amount: e.amount,
+            note: isLargeRound ? '大额整百/整千' : '敏感尾数（如98/99/88）'
+          });
+        }
+      });
+      const repeatRoundMerchants = Array.from(merchantRoundCount.entries()).filter(([, c]) => c >= 2).length;
+      const roundAmt = roundHits.reduce((s, h) => s + h.amount, 0);
+      let coLevel = 'none', coScore = 0;
+      if (roundHits.length >= 5 || repeatRoundMerchants >= 2) { coLevel = 'high'; coScore = 25; }
+      else if (roundHits.length >= 2 || repeatRoundMerchants === 1) { coLevel = 'medium'; coScore = 14; }
+      else if (roundHits.length === 1) { coLevel = 'low'; coScore = 6; }
+
+      rules.push({
+        id: 'cashout_round',
+        title: '疑似信用卡套现 / 大额整额商户交易',
+        desc: `识别排除房租、保费、理财后的大额整千/整五百消费（≥${fmtMoney(minAmt)}）或常见规避风控尾数（88/98/99 结尾）。`,
+        level: coLevel,
+        score: coScore,
+        count: roundHits.length,
+        amount: roundAmt,
+        extra: repeatRoundMerchants > 0 ? `${repeatRoundMerchants} 个对手方重复出现` : '',
+        hits: roundHits.sort((a, b) => b.amount - a.amount)
+      });
+
+      // Rule 3: Multi-lending / Private Debt / Loan Keywords (多头借贷与网贷往来)
+      const debtKw = /(网贷|借呗|花呗|白条|微粒贷|小额贷|贷款|借款|还款|分期|逾期|催收|利息|保证金|担保|借条|高利|消费金融|loan|repayment|lending|debt)/i;
+      const debtHits = [];
+      let debtIn = 0, debtOut = 0;
+      txs.forEach(t => {
+        if (debtKw.test(t.description) && !/(存款利息|银行利息|活期利息)/i.test(t.description)) {
+          if (t.type === 'income') debtIn += t.amount;
+          else debtOut += t.amount;
+          debtHits.push({
+            date: t.date,
+            description: t.description,
+            type: t.type,
+            amount: t.amount,
+            note: t.type === 'income' ? '疑似借款/放款入账' : '疑似还款/付息流出'
+          });
+        }
+      });
+      let dbLevel = 'none', dbScore = 0;
+      if (debtHits.length >= 6 || debtIn >= minAmt * 10) { dbLevel = 'high'; dbScore = 22; }
+      else if (debtHits.length >= 2) { dbLevel = 'medium'; dbScore = 12; }
+      else if (debtHits.length === 1) { dbLevel = 'low'; dbScore = 5; }
+
+      rules.push({
+        id: 'multi_debt',
+        title: '多头借贷 / 网贷及民间借贷往来',
+        desc: '扫描交易摘要中的贷款、借款、网贷平台、分期、还款、逾期、担保等涉债关键词。',
+        level: dbLevel,
+        score: dbScore,
+        count: debtHits.length,
+        amount: debtIn + debtOut,
+        extra: debtHits.length ? `流入 ${fmtMoney(debtIn)} · 流出 ${fmtMoney(debtOut)}` : '',
+        hits: debtHits.sort((a, b) => b.amount - a.amount)
+      });
+
+      // Rule 4: High-risk Gambling / Crypto / Sensitive Keywords (涉赌/虚拟币等高风险特征)
+      const highRiskKw = /(彩票|博彩|棋牌|娱乐城|竞彩|投注|赌场|虚拟币|USDT|币安|欧易|OKX|Binance|跑分|六合彩|Casino|Betting|Lottery|Crypto)/i;
+      const hrHits = [];
+      let hrAmt = 0;
+      txs.forEach(t => {
+        if (highRiskKw.test(t.description)) {
+          hrAmt += t.amount;
+          hrHits.push({
+            date: t.date,
+            description: t.description,
+            type: t.type,
+            amount: t.amount,
+            note: '命中高风险关键词'
+          });
+        }
+      });
+      let hrLevel = 'none', hrScore = 0;
+      if (hrHits.length >= 3 || hrAmt >= minAmt * 5) { hrLevel = 'high'; hrScore = 25; }
+      else if (hrHits.length >= 1) { hrLevel = 'medium'; hrScore = 15; }
+
+      rules.push({
+        id: 'high_risk_kw',
+        title: '涉赌 / 虚拟币 / 高风险娱乐关键词',
+        desc: '扫描博彩、棋牌、彩票、虚拟币（USDT 等）、跑分等银行授信重点关注的高风险交易特征。',
+        level: hrLevel,
+        score: hrScore,
+        count: hrHits.length,
+        amount: hrAmt,
+        extra: hrHits.length ? '需人工重点核实对手方' : '',
+        hits: hrHits.sort((a, b) => b.amount - a.amount)
+      });
+
+      // Rule 5: Month-end spike & Single-source concentration (月末冲量 / 单一对手方集中)
+      const monthEndIn = incomes.filter(t => {
+        const day = parseInt(t.date.slice(8, 10), 10);
+        return day >= 28;
+      });
+      const monthEndAmt = monthEndIn.reduce((s, t) => s + t.amount, 0);
+      const monthEndShare = totalIn > 0 ? (monthEndAmt / totalIn) * 100 : 0;
+
+      const concHits = [];
+      if (monthEndShare >= 35 && monthEndIn.length >= 1) {
+        monthEndIn.forEach(t => concHits.push({
+          date: t.date,
+          description: t.description,
+          type: 'income',
+          amount: t.amount,
+          note: '月末 28–31 日集中入账'
+        }));
+      }
+      const inByDesc = new Map();
+      incomes.forEach(t => inByDesc.set(t.description, (inByDesc.get(t.description) || 0) + t.amount));
+      const topIn = Array.from(inByDesc.entries()).sort((a, b) => b[1] - a[1])[0];
+      const topInShare = (topIn && totalIn > 0) ? (topIn[1] / totalIn) * 100 : 0;
+      const isSalaryTop = topIn ? /(工资|薪资|薪酬|Salary|Payroll)/i.test(topIn[0]) : false;
+
+      let meLevel = 'none', meScore = 0;
+      if (monthEndShare >= 50) { meLevel = 'high'; meScore = 15; }
+      else if (monthEndShare >= 35 || (topInShare >= 70 && !isSalaryTop)) { meLevel = 'medium'; meScore = 10; }
+      else if (topInShare >= 50 && !isSalaryTop) { meLevel = 'low'; meScore = 5; }
+
+      rules.push({
+        id: 'month_end_conc',
+        title: '月末冲量嫌疑与收入对手方集中度',
+        desc: '检查月末（28–31 日）入账占比是否异常偏高（≥35%），以及非薪资类单一对手方是否过度集中（≥50%）。',
+        level: meLevel,
+        score: meScore,
+        count: concHits.length,
+        amount: monthEndAmt,
+        extra: `月末入账占 ${monthEndShare.toFixed(1)}% · 最大非薪资/单一来源占 ${topInShare.toFixed(1)}%`,
+        hits: concHits.length ? concHits : (topIn && topInShare >= 50 && !isSalaryTop ? [{
+          date: '汇总',
+          description: topIn[0],
+          type: 'income',
+          amount: topIn[1],
+          note: `单一来源占总收入 ${topInShare.toFixed(1)}%`
+        }] : [])
+      });
+
+      // Rule 6: Late-night abnormal transactions (22:00 - 06:00)
+      const timedTxs = txs.filter(t => t.time && /^\d{2}:\d{2}/.test(t.time));
+      const nightHits = [];
+      let nightAmt = 0;
+      timedTxs.forEach(t => {
+        const hh = parseInt(t.time.slice(0, 2), 10);
+        if ((hh >= 22 || hh < 6) && t.amount >= Math.min(500, minAmt)) {
+          nightAmt += t.amount;
+          nightHits.push({
+            date: `${t.date} ${t.time}`,
+            description: t.description,
+            type: t.type,
+            amount: t.amount,
+            note: '夜间/凌晨大额交易'
+          });
+        }
+      });
+      let ntLevel = 'none', ntScore = 0;
+      if (timedTxs.length === 0) {
+        ntLevel = 'na';
+      } else if (nightHits.length >= 5) { ntLevel = 'high'; ntScore = 15; }
+      else if (nightHits.length >= 2) { ntLevel = 'medium'; ntScore = 8; }
+      else if (nightHits.length === 1) { ntLevel = 'low'; ntScore = 4; }
+
+      rules.push({
+        id: 'late_night',
+        title: '深夜 / 凌晨非营业时段大额交易',
+        desc: timedTxs.length > 0
+          ? `筛查 22:00–06:00 时段内单笔 ≥${fmtMoney(Math.min(500, minAmt))} 的交易（已检测 ${timedTxs.length} 笔含时间戳流水）。`
+          : '当前流水不含“时:分”时间戳（常见于部分银行汇总账单），暂跳过此项；导入含时间的微信明细可启用。',
+        level: ntLevel,
+        score: ntScore,
+        count: nightHits.length,
+        amount: nightAmt,
+        extra: timedTxs.length === 0 ? '无时间戳数据' : '',
+        hits: nightHits.sort((a, b) => b.amount - a.amount)
+      });
+
+      const totalScore = Math.min(100, rules.reduce((s, r) => s + r.score, 0));
+      const highCnt = rules.filter(r => r.level === 'high').length;
+      const medCnt = rules.filter(r => r.level === 'medium').length;
+      const lowCnt = rules.filter(r => r.level === 'low').length;
+
+      return { totalScore, highCnt, medCnt, lowCnt, rules };
+    }
+
+    function renderRiskView(txs) {
+      document.getElementById('riskDayWindow').value = String(state.riskParams.dayWindow);
+      document.getElementById('riskTolPct').value = String(state.riskParams.tolPct);
+      document.getElementById('riskMinAmt').value = String(state.riskParams.minAmt);
+
+      const { totalScore, highCnt, medCnt, lowCnt, rules } = runRiskScreening(txs, state.riskParams);
+      const alertTotal = highCnt + medCnt + lowCnt;
+
+      const tabBadge = document.getElementById('tabRiskBadge');
+      tabBadge.textContent = alertTotal;
+      const mobileDot = document.getElementById('mobileRiskDot');
+      if (mobileDot) {
+        mobileDot.classList.toggle('hidden', alertTotal === 0);
+        mobileDot.className = `absolute -top-0.5 -right-1 w-2 h-2 rounded-full ${highCnt > 0 ? 'bg-rose-500' : medCnt > 0 ? 'bg-amber-500' : 'bg-indigo-500'} ${alertTotal === 0 ? 'hidden' : ''}`;
+      }
+      tabBadge.className = `text-[11px] px-1.5 py-0.5 rounded-full tabular-nums ${
+        highCnt > 0 ? 'bg-rose-100 text-rose-700 font-semibold' :
+        medCnt > 0 ? 'bg-amber-100 text-amber-700 font-semibold' :
+        'bg-slate-100 text-slate-600'
+      }`;
+
+      document.getElementById('riskScoreValue').textContent = totalScore;
+      const barEl = document.getElementById('riskScoreBar');
+      barEl.style.width = `${totalScore}%`;
+      const lvlEl = document.getElementById('riskLevelBadge');
+
+      if (totalScore >= 55) {
+        lvlEl.textContent = '高风险 / 重点尽调';
+        lvlEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-500/25 text-rose-100 border border-rose-400/40';
+        barEl.className = 'h-full rounded-full transition-all duration-300 bg-rose-500';
+      } else if (totalScore >= 25) {
+        lvlEl.textContent = '中风险 / 需补充核实';
+        lvlEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/25 text-amber-100 border border-amber-400/40';
+        barEl.className = 'h-full rounded-full transition-all duration-300 bg-amber-500';
+      } else {
+        lvlEl.textContent = '常规 / 低风险';
+        lvlEl.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-100 border border-emerald-400/40';
+        barEl.className = 'h-full rounded-full transition-all duration-300 bg-emerald-500';
+      }
+
+      document.getElementById('riskCountsText').textContent = `高风险 ${highCnt} 项 · 中风险 ${medCnt} 项 · 低风险/提示 ${lowCnt} 项`;
+
+      const levelMeta = {
+        high: { text: '高风险疑点', cls: 'bg-rose-50 text-rose-700 border-rose-200', border: 'border-rose-200/90' },
+        medium: { text: '中风险关注', cls: 'bg-amber-50 text-amber-700 border-amber-200', border: 'border-amber-200/90' },
+        low: { text: '轻度提示', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', border: 'border-slate-200/80' },
+        none: { text: '未触发', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', border: 'border-slate-200/80' },
+        na: { text: '已跳过', cls: 'bg-slate-100 text-slate-500 border-slate-200', border: 'border-slate-200/80' }
+      };
+
+      const grid = document.getElementById('riskRulesGrid');
+      grid.innerHTML = rules.map(r => {
+        const meta = levelMeta[r.level] || levelMeta.none;
+        const isOpen = expandedRiskRules.has(r.id);
+        const hasHits = r.hits && r.hits.length > 0;
+        return `
+          <div class="bg-white rounded-2xl border ${meta.border} shadow-xs overflow-hidden">
+            <div class="p-4 flex flex-wrap items-start justify-between gap-3">
+              <div class="space-y-1 flex-1 min-w-[220px]">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-semibold text-slate-900">${escapeHtml(r.title)}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}">${meta.text}</span>
+                </div>
+                <p class="text-xs text-slate-500 leading-relaxed">${escapeHtml(r.desc)}</p>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <div class="text-right">
+                  <div class="text-sm font-bold text-slate-900 tabular-nums">${r.level === 'na' ? '—' : `${r.count} 笔/组`}</div>
+                  <div class="text-[11px] text-slate-500 tabular-nums">${r.amount > 0 ? fmtMoney(r.amount) : (r.extra || '无异常金额')}</div>
+                </div>
+                ${hasHits ? `
+                  <button data-toggle-risk="${r.id}" type="button" class="risk-toggle-btn h-8 px-2.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition whitespace-nowrap">
+                    ${isOpen ? '收起明细' : '查看明细'}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+            ${r.extra && r.amount > 0 ? `<div class="px-4 pb-2 -mt-2 text-[11px] text-slate-500">${escapeHtml(r.extra)}</div>` : ''}
+            ${hasHits && isOpen ? `
+              <div class="border-t border-slate-100 bg-slate-50/70 max-h-60 overflow-y-auto">
+                <table class="w-full text-left text-xs min-w-[520px]">
+                  <thead class="bg-slate-100/70 text-[11px] text-slate-500 sticky top-0">
+                    <tr>
+                      <th class="px-4 py-1.5 w-32">日期/时间</th>
+                      <th class="px-4 py-1.5">交易摘要 / 对手方</th>
+                      <th class="px-4 py-1.5 w-32">触发原因</th>
+                      <th class="px-4 py-1.5 w-28 text-right">金额</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200/60">
+                    ${r.hits.slice(0, 40).map(h => `
+                      <tr>
+                        <td class="px-4 py-2 text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(h.date)}</td>
+                        <td class="px-4 py-2 text-slate-800 max-w-xs truncate" title="${escapeHtml(h.description)}">${escapeHtml(h.description)}</td>
+                        <td class="px-4 py-2 text-slate-500 whitespace-nowrap">${escapeHtml(h.note)}</td>
+                        <td class="px-4 py-2 text-right font-semibold tabular-nums whitespace-nowrap ${h.type === 'income' ? 'text-emerald-600' : h.type === 'expense' ? 'text-rose-600' : 'text-indigo-700'}">${fmtMoney(h.amount)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+                ${r.hits.length > 40 ? `<div class="px-4 py-2 text-[11px] text-slate-400 text-center">仅展示前 40 条命中记录（共 ${r.hits.length} 条）</div>` : ''}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.risk-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleRisk;
+          if (expandedRiskRules.has(id)) expandedRiskRules.delete(id);
+          else expandedRiskRules.add(id);
+          renderRiskView(getFilteredTransactions());
+        });
+      });
+
+      const levelLabel = totalScore >= 55 ? '高风险 / 重点尽调' : totalScore >= 25 ? '中风险 / 需补充核实' : '常规 / 低风险';
+      lastRiskReportPlainText = [
+        '【银行信贷流水风控初筛报告】',
+        `综合评级：${levelLabel}（风险评分 ${totalScore} / 100）`,
+        `筛查参数：快进快出 T+${state.riskParams.dayWindow}，金额误差 ±${Math.round(state.riskParams.tolPct * 100)}%，起筛金额 ${fmtMoney(state.riskParams.minAmt)}`,
+        `汇总结果：高风险 ${highCnt} 项 · 中风险 ${medCnt} 项 · 轻度提示 ${lowCnt} 项`,
+        '',
+        ...rules.map(r => `• ${r.title} [${levelMeta[r.level].text}]：${r.level === 'na' ? '无时间戳跳过' : `${r.count} 笔/组，涉及 ${fmtMoney(r.amount)}${r.extra ? '（' + r.extra + '）' : ''}`}`),
+        '',
+        '提示：本报告仅基于本地账单数学特征与关键词自动初筛，命中结果供人工尽调核实参考，不构成违规或欺诈认定。'
+      ].join('\n');
+    }
+
+    function renderAll() {
+      document.getElementById('dataSourceBadge').textContent = state.sourceLabel;
+      document.getElementById('currencySelect').value = state.currency;
+      document.getElementById('largeTxThreshold').value = state.largeThreshold;
+
+      renderTabs();
+      renderCategoryFilter();
+      const filtered = getFilteredTransactions();
+      renderKPIs(filtered);
+      renderBusinessOverview(filtered);
+      renderRiskView(filtered);
+      renderTrendChart(filtered);
+      renderCategoryChart(filtered);
+      renderInsights(filtered);
+      renderTxTable(filtered);
+      renderRules();
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- Event Bindings ---
+    function bindEvents() {
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderTabs();
+          if (state.activeTab === 'overview') {
+            const filtered = getFilteredTransactions();
+            renderTrendChart(filtered);
+            renderCategoryChart(filtered);
+          }
+        });
+      });
+
+      // Trend mode toggle
+      document.querySelectorAll('.trend-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.trendMode = btn.dataset.trend;
+          renderTabs();
+          renderTrendChart(getFilteredTransactions());
+        });
+      });
+
+      // Currency
+      document.getElementById('currencySelect').addEventListener('change', (e) => {
+        state.currency = e.target.value;
+        safeSave();
+        renderAll();
+      });
+
+      // Filters
+      ['filterStartDate', 'filterEndDate', 'filterType', 'filterCategory'].forEach(id => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          const map = { filterStartDate: 'startDate', filterEndDate: 'endDate', filterType: 'type', filterCategory: 'category' };
+          state.filters[map[id]] = e.target.value;
+          renderAll();
+        });
+      });
+      document.getElementById('filterSearch').addEventListener('input', (e) => {
+        state.filters.search = e.target.value;
+        renderAll();
+      });
+      document.getElementById('btnResetFilters').addEventListener('click', () => {
+        state.filters = { startDate: '', endDate: '', type: 'all', category: 'all', search: '' };
+        document.getElementById('filterStartDate').value = '';
+        document.getElementById('filterEndDate').value = '';
+        document.getElementById('filterType').value = 'all';
+        document.getElementById('filterCategory').value = 'all';
+        document.getElementById('filterSearch').value = '';
+        renderAll();
+      });
+
+      // Large threshold
+      document.getElementById('largeTxThreshold').addEventListener('input', (e) => {
+        state.largeThreshold = Math.max(0, Number(e.target.value) || 0);
+        safeSave();
+        renderInsights(getFilteredTransactions());
+      });
+
+      // Sorting
+      document.getElementById('btnSortDate').addEventListener('click', () => {
+        if (state.sortField === 'date') state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+        else { state.sortField = 'date'; state.sortDir = 'desc'; }
+        renderTxTable(getFilteredTransactions());
+      });
+      document.getElementById('btnSortAmount').addEventListener('click', () => {
+        if (state.sortField === 'amount') state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+        else { state.sortField = 'amount'; state.sortDir = 'desc'; }
+        renderTxTable(getFilteredTransactions());
+      });
+
+      // Load demo
+      document.getElementById('btnLoadDemo').addEventListener('click', () => {
+        state.transactions = structuredClone(DEMO_TRANSACTIONS);
+        state.sourceLabel = '当前为示例数据（2026年10月 - 12月）';
+        state.filters = { startDate: '', endDate: '', type: 'all', category: 'all', search: '' };
+        document.getElementById('filterStartDate').value = '';
+        document.getElementById('filterEndDate').value = '';
+        document.getElementById('filterType').value = 'all';
+        document.getElementById('filterCategory').value = 'all';
+        document.getElementById('filterSearch').value = '';
+        safeSave();
+        renderAll();
+        showToast('已恢复示例流水数据', 'info');
+      });
+
+      // Export Center Modal & Multi-Format Exporters
+      const triggerDownload = (content, filename, mime) => {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      };
+
+      const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+      const buildAggregates = (rows) => {
+        const incomes = rows.filter(t => t.type === 'income');
+        const expenses = rows.filter(t => t.type === 'expense');
+        const totalIn = incomes.reduce((s, t) => s + t.amount, 0);
+        const totalOut = expenses.reduce((s, t) => s + t.amount, 0);
+        const net = totalIn - totalOut;
+        const margin = totalIn > 0 ? (net / totalIn) * 100 : null;
+        const dates = Array.from(new Set(rows.map(t => t.date))).sort();
+        const startDate = dates[0] || '';
+        const endDate = dates[dates.length - 1] || '';
+        const daySpan = dates.length > 1 ? Math.max(1, Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1) : 1;
+        const dailyAvgOut = totalOut / daySpan;
+
+        const monthMap = new Map();
+        rows.forEach(t => {
+          const m = t.date.slice(0, 7);
+          if (!monthMap.has(m)) monthMap.set(m, { in: 0, out: 0, count: 0 });
+          const cur = monthMap.get(m);
+          cur.count++;
+          if (t.type === 'income') cur.in += t.amount;
+          else cur.out += t.amount;
+        });
+        const monthly = Array.from(monthMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([m, v]) => ({
+          month: m,
+          in: Math.round(v.in * 100) / 100,
+          out: Math.round(v.out * 100) / 100,
+          net: Math.round((v.in - v.out) * 100) / 100,
+          rate: v.in > 0 ? ((v.in - v.out) / v.in) * 100 : null,
+          count: v.count
+        }));
+
+        const catMap = new Map();
+        expenses.forEach(t => {
+          if (!catMap.has(t.category)) catMap.set(t.category, { amount: 0, count: 0 });
+          const cur = catMap.get(t.category);
+          cur.amount += t.amount;
+          cur.count++;
+        });
+        const categories = Array.from(catMap.entries()).sort((a, b) => b[1].amount - a[1].amount).map(([cat, v]) => ({
+          category: cat,
+          amount: Math.round(v.amount * 100) / 100,
+          count: v.count,
+          share: totalOut > 0 ? (v.amount / totalOut) * 100 : 0
+        }));
+
+        const merchMap = new Map();
+        expenses.forEach(t => merchMap.set(t.description, (merchMap.get(t.description) || 0) + t.amount));
+        const topMerchants = Array.from(merchMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([desc, amt]) => ({
+          description: desc,
+          amount: Math.round(amt * 100) / 100,
+          share: totalOut > 0 ? (amt / totalOut) * 100 : 0
+        }));
+
+        const biz = generateBusinessReport(rows, state.industry, state.businessNote.trim());
+        const risk = runRiskScreening(rows, state.riskParams);
+        return { totalIn, totalOut, net, margin, incCount: incomes.length, expCount: expenses.length, startDate, endDate, daySpan, dailyAvgOut, monthly, categories, topMerchants, biz, risk };
+      };
+
+      const exportModal = document.getElementById('exportModal');
+      const openExport = () => {
+        const rows = getFilteredTransactions();
+        document.getElementById('exportScopeHint').textContent = `当前筛选共 ${rows.length} 笔流水 · 货币单位 ${state.currency}（本地生成，不上传）`;
+        exportModal.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      };
+      const closeExport = () => exportModal.classList.add('hidden');
+      document.getElementById('btnExportCsv').addEventListener('click', openExport);
+      document.getElementById('btnCloseExport').addEventListener('click', closeExport);
+      document.getElementById('btnCancelExport').addEventListener('click', closeExport);
+      exportModal.addEventListener('click', (e) => { if (e.target === exportModal) closeExport(); });
+
+      // 1. Export Detailed CSV
+      document.getElementById('btnDoExportDetailCsv').addEventListener('click', () => {
+        const rows = getFilteredTransactions();
+        if (!rows.length) { showToast('当前没有可导出的记录', 'error'); return; }
+        const header = ['日期', '时间', '摘要/商户', '分类', '类型', '金额', '余额'];
+        const csvLines = [header.join(',')].concat(rows.map(r => [
+          r.date,
+          r.time || '',
+          csvEsc(r.description),
+          csvEsc(r.category),
+          r.type === 'income' ? '收入' : '支出',
+          r.type === 'income' ? r.amount : -r.amount,
+          r.balance !== null && r.balance !== undefined ? r.balance : ''
+        ].join(',')));
+        triggerDownload('\ufeff' + csvLines.join('\n'), `银行流水明细_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+        closeExport();
+        showToast(`已导出 ${rows.length} 笔交易明细 CSV`, 'success');
+      });
+
+      // 2. Export Summary Data Report CSV
+      document.getElementById('btnDoExportSummaryCsv').addEventListener('click', () => {
+        const rows = getFilteredTransactions();
+        if (!rows.length) { showToast('当前没有可导出的记录', 'error'); return; }
+        const agg = buildAggregates(rows);
+        const nowStr = new Date().toLocaleString('zh-CN');
+        const profileName = (INDUSTRY_PROFILES[state.industry] || INDUSTRY_PROFILES.general).name;
+        const lines = [];
+        lines.push('【一、流水汇总报告基础信息】');
+        lines.push(['项目', '数值'].join(','));
+        lines.push(['生成时间', csvEsc(nowStr)].join(','));
+        lines.push(['数据来源', csvEsc(state.sourceLabel)].join(','));
+        lines.push(['统计周期', `${agg.startDate} 至 ${agg.endDate}（共 ${agg.daySpan} 天）`].join(','));
+        lines.push(['货币单位', state.currency].join(','));
+        lines.push(['所属行业', csvEsc(profileName)].join(','));
+        lines.push(['总交易笔数', rows.length].join(','));
+        lines.push(['总收入', agg.totalIn.toFixed(2)].join(','));
+        lines.push(['总支出', agg.totalOut.toFixed(2)].join(','));
+        lines.push(['净现金流', agg.net.toFixed(2)].join(','));
+        lines.push(['净结余率(%)', agg.margin !== null ? agg.margin.toFixed(2) : ''].join(','));
+        lines.push(['日均支出', agg.dailyAvgOut.toFixed(2)].join(','));
+        lines.push(['风控初筛综合评分', `${agg.risk.totalScore} / 100`].join(','));
+        lines.push('');
+
+        lines.push('【二、月度收支汇总】');
+        lines.push(['月份', '收入', '支出', '净现金流', '结余率(%)', '交易笔数'].join(','));
+        agg.monthly.forEach(m => {
+          lines.push([m.month, m.in.toFixed(2), m.out.toFixed(2), m.net.toFixed(2), m.rate !== null ? m.rate.toFixed(1) : '', m.count].join(','));
+        });
+        lines.push('');
+
+        lines.push('【三、支出分类占比汇总】');
+        lines.push(['分类', '支出金额', '占比(%)', '笔数'].join(','));
+        agg.categories.forEach(c => {
+          lines.push([csvEsc(c.category), c.amount.toFixed(2), c.share.toFixed(2), c.count].join(','));
+        });
+        lines.push('');
+
+        lines.push('【四、支出 Top 10 摘要/商户汇总】');
+        lines.push(['排名', '摘要/商户', '支出金额', '占总支出(%)'].join(','));
+        agg.topMerchants.forEach((m, i) => {
+          lines.push([i + 1, csvEsc(m.description), m.amount.toFixed(2), m.share.toFixed(2)].join(','));
+        });
+        lines.push('');
+
+        lines.push('【五、风控初筛规则命中汇总】');
+        const levelTextMap = { high: '高风险疑点', medium: '中风险关注', low: '轻度提示', none: '未触发', na: '已跳过' };
+        lines.push(['风控规则', '风险等级', '命中笔数/组', '涉及金额', '说明'].join(','));
+        agg.risk.rules.forEach(r => {
+          lines.push([csvEsc(r.title), levelTextMap[r.level] || r.level, r.level === 'na' ? '—' : r.count, r.amount.toFixed(2), csvEsc(r.extra || '')].join(','));
+        });
+
+        triggerDownload('\ufeff' + lines.join('\n'), `银行流水汇总数据报告_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+        closeExport();
+        showToast('已导出汇总数据报告 CSV', 'success');
+      });
+
+      // 3. Export Markdown Report
+      document.getElementById('btnDoExportMd').addEventListener('click', () => {
+        const rows = getFilteredTransactions();
+        if (!rows.length) { showToast('当前没有可导出的记录', 'error'); return; }
+        const agg = buildAggregates(rows);
+        const nowStr = new Date().toLocaleString('zh-CN');
+        const levelTextMap = { high: '高风险疑点', medium: '中风险关注', low: '轻度提示', none: '未触发', na: '已跳过' };
+        const riskLevelLabel = agg.risk.totalScore >= 55 ? '高风险 / 重点尽调' : agg.risk.totalScore >= 25 ? '中风险 / 需补充核实' : '常规 / 低风险';
+
+        const md = [
+          `# 银行流水分析报告`,
+          ``,
+          `- **生成时间**：${nowStr}`,
+          `- **数据来源**：${state.sourceLabel}`,
+          `- **统计周期**：${agg.startDate} 至 ${agg.endDate}（共 ${agg.daySpan} 天，${rows.length} 笔）`,
+          `- **货币单位**：${state.currency}`,
+          ``,
+          `## 一、核心收支指标`,
+          ``,
+          `| 指标 | 数值 | 备注 |`,
+          `| --- | ---: | --- |`,
+          `| 总收入 | ${fmtMoney(agg.totalIn)} | ${agg.incCount} 笔流入 |`,
+          `| 总支出 | ${fmtMoney(agg.totalOut)} | ${agg.expCount} 笔流出 |`,
+          `| 净现金流 | ${fmtMoney(agg.net, true)} | ${agg.margin !== null ? `结余率 ${agg.margin.toFixed(1)}%` : '暂无收入'} |`,
+          `| 日均支出 | ${fmtMoney(agg.dailyAvgOut)} | 按 ${agg.daySpan} 天折算 |`,
+          ``,
+          `## 二、月度收支汇总`,
+          ``,
+          `| 月份 | 收入 | 支出 | 净现金流 | 结余率 | 笔数 |`,
+          `| --- | ---: | ---: | ---: | ---: | ---: |`,
+          ...agg.monthly.map(m => `| ${m.month} | ${fmtMoney(m.in)} | ${fmtMoney(m.out)} | ${fmtMoney(m.net, true)} | ${m.rate !== null ? m.rate.toFixed(1) + '%' : '—'} | ${m.count} |`),
+          ``,
+          `## 三、支出分类占比`,
+          ``,
+          `| 分类 | 金额 | 占比 | 笔数 |`,
+          `| --- | ---: | ---: | ---: |`,
+          ...agg.categories.map(c => `| ${c.category} | ${fmtMoney(c.amount)} | ${c.share.toFixed(1)}% | ${c.count} |`),
+          ``,
+          `## 四、行业经营概况分析`,
+          ``,
+          `**状态评估**：${agg.biz.badgeText}`,
+          ``,
+          agg.biz.summary,
+          ``,
+          ...agg.biz.bullets.map(b => `- **${b.title}**：${b.body}`),
+          ``,
+          `## 五、信贷风控初筛结果`,
+          ``,
+          `**综合评级**：${riskLevelLabel}（评分 **${agg.risk.totalScore} / 100**，高风险 ${agg.risk.highCnt} 项 / 中风险 ${agg.risk.medCnt} 项 / 轻度提示 ${agg.risk.lowCnt} 项）`,
+          ``,
+          `| 规则 | 等级 | 命中笔数/组 | 涉及金额 | 备注 |`,
+          `| --- | --- | ---: | ---: | --- |`,
+          ...agg.risk.rules.map(r => `| ${r.title} | ${levelTextMap[r.level]} | ${r.level === 'na' ? '—' : r.count} | ${r.amount > 0 ? fmtMoney(r.amount) : '—'} | ${r.extra || ''} |`),
+          ``,
+          `> 注：本报告由本地浏览器自动计算生成，风控初筛仅作为人工尽调核查线索参考，不构成违规认定或正式授信意见。`
+        ].join('\n');
+
+        triggerDownload(md, `银行流水分析报告_${new Date().toISOString().slice(0, 10)}.md`, 'text/markdown;charset=utf-8;');
+        closeExport();
+        showToast('已导出 Markdown 分析报告', 'success');
+      });
+
+      // 4. Export Printable HTML Report
+      document.getElementById('btnDoExportHtml').addEventListener('click', () => {
+        const rows = getFilteredTransactions();
+        if (!rows.length) { showToast('当前没有可导出的记录', 'error'); return; }
+        const agg = buildAggregates(rows);
+        const nowStr = new Date().toLocaleString('zh-CN');
+        const profileName = (INDUSTRY_PROFILES[state.industry] || INDUSTRY_PROFILES.general).name;
+        const levelTextMap = { high: '高风险疑点', medium: '中风险关注', low: '轻度提示', none: '未触发', na: '已跳过' };
+        const levelColorMap = { high: '#be123c', medium: '#b45309', low: '#4338ca', none: '#047857', na: '#64748b' };
+        const riskLevelLabel = agg.risk.totalScore >= 55 ? '高风险 / 重点尽调' : agg.risk.totalScore >= 25 ? '中风险 / 需补充核实' : '常规 / 低风险';
+
+        const reportHtml = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>银行流水分析报告_${agg.startDate}_${agg.endDate}</title>
+  <style>
+    body { font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 28px 16px; line-height: 1.55; }
+    .page { max-width: 920px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px; box-shadow: 0 4px 20px rgba(15,23,42,0.04); }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 24px; gap: 16px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 22px; }
+    .meta { font-size: 12px; color: #64748b; margin-top: 6px; }
+    .print-btn { background: #4f46e5; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; background: #f8fafc; }
+    .kpi-label { font-size: 12px; color: #64748b; }
+    .kpi-val { font-size: 19px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    h2 { font-size: 15px; margin: 24px 0 10px; padding-left: 10px; border-left: 3px solid #4f46e5; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; color: #475569; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .green { color: #059669; } .red { color: #e11d48; }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin-bottom: 10px; }
+    .bullets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .bullet { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; font-size: 12px; background: #fff; }
+    .footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; }
+    @media print { body { background: #fff; padding: 0; } .page { border: none; box-shadow: none; padding: 10px; } .print-btn { display: none; } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; } .bullets { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1>银行流水综合分析报告</h1>
+        <div class="meta">周期：${escapeHtml(agg.startDate)} 至 ${escapeHtml(agg.endDate)}（共 ${agg.daySpan} 天 / ${rows.length} 笔） · 行业：${escapeHtml(profileName)} · 生成时间：${escapeHtml(nowStr)}</div>
+        <div class="meta">数据来源：${escapeHtml(state.sourceLabel)}</div>
+      </div>
+      <button class="print-btn" onclick="window.print()">打印 / 另存为 PDF</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">总收入</div><div class="kpi-val green">${fmtMoney(agg.totalIn)}</div><div class="kpi-sub">${agg.incCount} 笔流入</div></div>
+      <div class="kpi"><div class="kpi-label">总支出</div><div class="kpi-val red">${fmtMoney(agg.totalOut)}</div><div class="kpi-sub">${agg.expCount} 笔流出</div></div>
+      <div class="kpi"><div class="kpi-label">净现金流</div><div class="kpi-val ${agg.net >= 0 ? 'green' : 'red'}">${fmtMoney(agg.net, true)}</div><div class="kpi-sub">${agg.margin !== null ? `结余率 ${agg.margin.toFixed(1)}%` : '暂无收入'}</div></div>
+      <div class="kpi"><div class="kpi-label">风控初筛评分</div><div class="kpi-val">${agg.risk.totalScore} / 100</div><div class="kpi-sub">${escapeHtml(riskLevelLabel)}</div></div>
+    </div>
+
+    <h2>一、月度收支汇总</h2>
+    <table>
+      <thead><tr><th>月份</th><th class="num">总收入</th><th class="num">总支出</th><th class="num">净现金流</th><th class="num">结余率</th><th class="num">笔数</th></tr></thead>
+      <tbody>
+        ${agg.monthly.map(m => `<tr><td>${m.month}</td><td class="num green">${fmtMoney(m.in)}</td><td class="num red">${fmtMoney(m.out)}</td><td class="num">${fmtMoney(m.net, true)}</td><td class="num">${m.rate !== null ? m.rate.toFixed(1) + '%' : '—'}</td><td class="num">${m.count}</td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <h2>二、支出分类占比汇总</h2>
+    <table>
+      <thead><tr><th>支出分类</th><th class="num">金额</th><th class="num">占比</th><th class="num">笔数</th></tr></thead>
+      <tbody>
+        ${agg.categories.map(c => `<tr><td>${escapeHtml(c.category)}</td><td class="num">${fmtMoney(c.amount)}</td><td class="num">${c.share.toFixed(1)}%</td><td class="num">${c.count}</td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <h2>三、行业经营概况分析（${escapeHtml(agg.biz.badgeText)}）</h2>
+    <div class="box">${escapeHtml(agg.biz.summary)}</div>
+    <div class="bullets">
+      ${agg.biz.bullets.map(b => `<div class="bullet"><strong>${escapeHtml(b.title)}</strong><div style="margin-top:4px;color:#475569">${escapeHtml(b.body)}</div></div>`).join('')}
+    </div>
+
+    <h2>四、信贷流水风控初筛摘要</h2>
+    <table>
+      <thead><tr><th>检测规则</th><th>风险等级</th><th class="num">命中笔数/组</th><th class="num">涉及金额</th><th>说明</th></tr></thead>
+      <tbody>
+        ${agg.risk.rules.map(r => `<tr><td>${escapeHtml(r.title)}</td><td style="color:${levelColorMap[r.level]};font-weight:600">${levelTextMap[r.level]}</td><td class="num">${r.level === 'na' ? '—' : r.count}</td><td class="num">${r.amount > 0 ? fmtMoney(r.amount) : '—'}</td><td>${escapeHtml(r.extra || '')}</td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="footer">声明：本报告完全基于本地导入/筛选的账单数据计算生成。风控初筛结果仅作为人工尽调核查线索，不代表当事人必然存在违规或欺诈行为；正式授信审批请结合合同、发票、征信等材料综合判断。</div>
+  </div>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>`;
+
+        triggerDownload(reportHtml, `银行流水分析报告_${new Date().toISOString().slice(0, 10)}.html`, 'text/html;charset=utf-8;');
+        closeExport();
+        showToast('已导出完整 HTML 分析报告（打开可一键打印 PDF）', 'success');
+      });
+
+      // Import Modal
+      const importModal = document.getElementById('importModal');
+      const openImport = () => { resetPdfModalUI(); importModal.classList.remove('hidden'); };
+      const closeImport = () => { resetPdfModalUI(); importModal.classList.add('hidden'); };
+      document.getElementById('btnOpenImport').addEventListener('click', openImport);
+      document.getElementById('btnCloseImport').addEventListener('click', closeImport);
+      document.getElementById('btnCancelImport').addEventListener('click', closeImport);
+      importModal.addEventListener('click', (e) => { if (e.target === importModal) closeImport(); });
+
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('csvFileInput');
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-50');
+      });
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+      });
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFileImport(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleFileImport(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnParsePaste').addEventListener('click', () => {
+        if (pendingPdfRows.length > 0) {
+          applyImportedRows(pendingPdfRows, pendingPdfLabel || 'PDF 导入的数据');
+          return;
+        }
+        const text = document.getElementById('pasteInput').value;
+        if (!text.trim()) { showToast('请先选择 PDF / CSV 文件或粘贴流水文本', 'error'); return; }
+        applyImportedText(text, '粘贴导入的数据');
+      });
+
+      document.getElementById('btnUnlockPdf').addEventListener('click', () => {
+        if (!pendingPdfFile) return;
+        const pwd = document.getElementById('pdfPasswordInput').value;
+        if (!pwd) { showToast('请输入 PDF 解密密码', 'error'); return; }
+        handlePdfFile(pendingPdfFile, pwd);
+      });
+
+      document.getElementById('pdfPasswordInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('btnUnlockPdf').click();
+        }
+      });
+
+      document.getElementById('btnTogglePdfRaw').addEventListener('click', () => {
+        const wrap = document.getElementById('pdfPreviewTableWrap');
+        const raw = document.getElementById('pdfRawText');
+        const btn = document.getElementById('btnTogglePdfRaw');
+        const showingRaw = !raw.classList.contains('hidden');
+        if (showingRaw) {
+          raw.classList.add('hidden');
+          wrap.classList.remove('hidden');
+          btn.textContent = '查看提取文本';
+        } else {
+          raw.classList.remove('hidden');
+          wrap.classList.add('hidden');
+          btn.textContent = '查看解析表格';
+        }
+      });
+
+      document.getElementById('btnDownloadTemplate').addEventListener('click', () => {
+        const tpl = '\ufeff日期,摘要,金额,余额\n2026-12-01,公司发薪,28500,58500\n2026-12-02,房租,-11000,47500\n2026-12-03,星巴克咖啡,-45,47455\n2026-12-04,MTR地铁出行,-14.5,47440.5';
+        const blob = new Blob([tpl], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '银行流水导入模板.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      // Add Transaction Modal
+      const addModal = document.getElementById('addTxModal');
+      const openAdd = () => {
+        document.getElementById('newTxDate').value = new Date().toISOString().slice(0, 10);
+        addModal.classList.remove('hidden');
+      };
+      const closeAdd = () => addModal.classList.add('hidden');
+      document.getElementById('btnAddTx').addEventListener('click', openAdd);
+      document.getElementById('btnAddTxMobile').addEventListener('click', openAdd);
+      document.getElementById('btnCloseAddTx').addEventListener('click', closeAdd);
+      document.getElementById('btnCancelAddTx').addEventListener('click', closeAdd);
+      addModal.addEventListener('click', (e) => { if (e.target === addModal) closeAdd(); });
+
+      document.getElementById('addTxForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const date = document.getElementById('newTxDate').value;
+        const type = document.getElementById('newTxType').value;
+        const desc = document.getElementById('newTxDesc').value.trim();
+        const amount = parseFloat(document.getElementById('newTxAmount').value);
+        const manualCat = document.getElementById('newTxCategory').value.trim();
+        if (!date || !desc || isNaN(amount) || amount <= 0) return;
+
+        const category = manualCat || matchCategory(desc, type);
+        state.transactions.push({
+          id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          date, description: desc, type,
+          amount: Math.round(amount * 100) / 100,
+          balance: null,
+          category
+        });
+        state.sourceLabel = `当前共 ${state.transactions.length} 笔流水记录`;
+        safeSave();
+        e.target.reset();
+        closeAdd();
+        renderAll();
+        showToast(`已新增记录并归类至「${category}」`, 'success');
+      });
+
+      // Rules
+      document.getElementById('addRuleForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cat = document.getElementById('ruleCategoryInput').value.trim();
+        const rawKws = document.getElementById('ruleKeywordsInput').value;
+        const kws = rawKws.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+        if (!cat || !kws.length) return;
+        const existing = state.rules[cat] || [];
+        state.rules[cat] = Array.from(new Set([...existing, ...kws]));
+        safeSave();
+        e.target.reset();
+        renderRules();
+        showToast(`已更新分类规则「${cat}」`, 'success');
+      });
+
+      // Business Overview Analysis events
+      document.getElementById('bizIndustrySelect').addEventListener('change', (e) => {
+        state.industry = e.target.value;
+        safeSave();
+        renderBusinessOverview(getFilteredTransactions());
+      });
+
+      document.getElementById('btnGenerateBizReport').addEventListener('click', () => {
+        state.industry = document.getElementById('bizIndustrySelect').value;
+        state.businessNote = document.getElementById('bizNoteInput').value.trim();
+        safeSave();
+        renderBusinessOverview(getFilteredTransactions());
+        showToast('已根据所选行业更新经营分析', 'success');
+      });
+
+      document.getElementById('bizNoteInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('btnGenerateBizReport').click();
+        }
+      });
+
+      // Risk screening controls
+      document.getElementById('riskDayWindow').addEventListener('change', (e) => {
+        state.riskParams.dayWindow = Number(e.target.value);
+        renderRiskView(getFilteredTransactions());
+      });
+      document.getElementById('riskTolPct').addEventListener('change', (e) => {
+        state.riskParams.tolPct = Number(e.target.value);
+        renderRiskView(getFilteredTransactions());
+      });
+      document.getElementById('riskMinAmt').addEventListener('input', (e) => {
+        state.riskParams.minAmt = Math.max(100, Number(e.target.value) || 1000);
+        renderRiskView(getFilteredTransactions());
+      });
+      document.getElementById('btnCopyRiskReport').addEventListener('click', () => {
+        if (!lastRiskReportPlainText) { showToast('当前没有可复制的风控报告', 'error'); return; }
+        const fallback = (txt) => {
+          const ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); showToast('尽调风控初筛报告已复制', 'success'); }
+          catch (err) { showToast('复制失败，请手动复制', 'error'); }
+          ta.remove();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lastRiskReportPlainText)
+            .then(() => showToast('尽调风控初筛报告已复制', 'success'))
+            .catch(() => fallback(lastRiskReportPlainText));
+        } else { fallback(lastRiskReportPlainText); }
+      });
+
+      document.getElementById('btnCopyBizReport').addEventListener('click', () => {
+        if (!lastBizReportPlainText) {
+          showToast('当前没有可复制的分析报告', 'error');
+          return;
+        }
+        const fallbackCopy = (txt) => {
+          const ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showToast('经营分析报告已复制', 'success'); }
+          catch (err) { showToast('复制失败，请手动选中复制', 'error'); }
+          ta.remove();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lastBizReportPlainText)
+            .then(() => showToast('经营分析报告已复制', 'success'))
+            .catch(() => fallbackCopy(lastBizReportPlainText));
+        } else {
+          fallbackCopy(lastBizReportPlainText);
+        }
+      });
+
+      document.getElementById('btnReapplyRules').addEventListener('click', () => {
+        let changed = 0;
+        state.transactions.forEach(t => {
+          const next = matchCategory(t.description, t.type);
+          if (next !== t.category) { t.category = next; changed++; }
+        });
+        safeSave();
+        renderAll();
+        showToast(`重新匹配完成，共更新 ${changed} 笔分类`, 'success');
+      });
+    }
+
+    // --- PDF Statement Parsing ---
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    let pendingPdfFile = null;
+    let pendingPdfRows = [];
+    let pendingPdfLabel = '';
+
+    const MONTH_MAP = {
+      jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+      jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+      january: '01', february: '02', march: '03', april: '04', june: '06',
+      july: '07', august: '08', september: '09', october: '10', november: '11', december: '12'
+    };
+
+    function resetPdfModalUI() {
+      pendingPdfFile = null;
+      pendingPdfRows = [];
+      pendingPdfLabel = '';
+      document.getElementById('pdfStatusBox').classList.add('hidden');
+      document.getElementById('pdfPasswordBox').classList.add('hidden');
+      document.getElementById('pdfPasswordInput').value = '';
+      document.getElementById('pdfPreviewBox').classList.add('hidden');
+      document.getElementById('pdfPreviewTableWrap').classList.remove('hidden');
+      document.getElementById('pdfRawText').classList.add('hidden');
+      document.getElementById('btnTogglePdfRaw').textContent = '查看提取文本';
+      document.getElementById('btnParsePaste').textContent = '解析并导入';
+    }
+
+    function setPdfStatus(kind, title, desc) {
+      const box = document.getElementById('pdfStatusBox');
+      const iconEl = document.getElementById('pdfStatusIcon');
+      const titleEl = document.getElementById('pdfStatusTitle');
+      const descEl = document.getElementById('pdfStatusDesc');
+      const styles = {
+        loading: 'bg-indigo-50 border-indigo-200 text-indigo-800',
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        warning: 'bg-amber-50 border-amber-200 text-amber-800',
+        error: 'bg-rose-50 border-rose-200 text-rose-800'
+      };
+      box.className = `rounded-xl p-3 text-xs border ${styles[kind] || styles.loading}`;
+      iconEl.innerHTML = kind === 'loading'
+        ? '<span class="inline-block w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>'
+        : `<i data-lucide="${kind === 'success' ? 'check-circle-2' : kind === 'error' ? 'alert-circle' : 'alert-triangle'}" class="w-4 h-4"></i>`;
+      titleEl.textContent = title;
+      descEl.textContent = desc;
+      box.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function extractPdfDate(line, defaultYear) {
+      const s = line.trim();
+      // 1. YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD / YYYY年MM月DD日
+      let m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/);
+      if (m) return { date: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`, rest: s.slice(m[0].length).trim() };
+
+      // 2. DD/MM/YYYY or DD-MM-YYYY
+      m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+      if (m) return { date: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, rest: s.slice(m[0].length).trim() };
+
+      // 3. DD MMM YYYY or DD MMM (e.g., 12 Dec, 05 Nov 2026) - common in HK bank statements
+      m = s.match(/^(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December)(?:\s+(\d{4}|\d{2}))?\b/i);
+      if (m) {
+        const day = m[1].padStart(2, '0');
+        const mon = MONTH_MAP[m[2].toLowerCase()];
+        let yr = m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : defaultYear;
+        return { date: `${yr}-${mon}-${day}`, rest: s.slice(m[0].length).trim() };
+      }
+
+      // 4. MMM DD, YYYY or MMM DD (e.g., Dec 12, 2026)
+      m = s.match(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/i);
+      if (m) {
+        const mon = MONTH_MAP[m[1].toLowerCase()];
+        const day = m[2].padStart(2, '0');
+        const yr = m[3] || defaultYear;
+        return { date: `${yr}-${mon}-${day}`, rest: s.slice(m[0].length).trim() };
+      }
+
+      // 5. MM月DD日
+      m = s.match(/^(\d{1,2})月(\d{1,2})日/);
+      if (m) return { date: `${defaultYear}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`, rest: s.slice(m[0].length).trim() };
+
+      // 6. DD/MM or MM/DD (assume DD/MM for HK statements when first > 12, otherwise MM/DD)
+      m = s.match(/^(\d{1,2})\/(\d{1,2})(?=\s|\t)/);
+      if (m) {
+        const a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+        if (a >= 1 && a <= 31 && b >= 1 && b <= 31) {
+          let mm, dd;
+          if (a > 12 && b <= 12) { dd = a; mm = b; }
+          else if (b > 12 && a <= 12) { mm = a; dd = b; }
+          else { dd = a; mm = b; }
+          return { date: `${defaultYear}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`, rest: s.slice(m[0].length).trim() };
+        }
+      }
+
+      // 7. YYYYMMDD compact
+      m = s.match(/^(\d{4})(\d{2})(\d{2})(?=\s|\t)/);
+      if (m) return { date: `${m[1]}-${m[2]}-${m[3]}`, rest: s.slice(m[0].length).trim() };
+
+      return null;
+    }
+
+    function isWeChatOrAlipayStatement(lines) {
+      const sample = lines.slice(0, Math.min(80, lines.length)).join('\n');
+      return /(微信支付交易明细证明|微信支付|财付通|交易单号|商户单号|收\/支\/其他|支付宝|交易号|业务类型)/.test(sample);
+    }
+
+    function extractDateAnywhere(line, defaultYear) {
+      const s = line.trim();
+      // 1. YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD / YYYY年MM月DD日 (anywhere in line)
+      let m = s.match(/(?:^|\D)(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?!\d)/);
+      if (m) {
+        const idx = m.index + (m[0].length - m[0].replace(/^\D/, '').length);
+        return {
+          date: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`,
+          index: idx,
+          end: m.index + m[0].length
+        };
+      }
+      // 2. DD/MM/YYYY or DD-MM-YYYY
+      m = s.match(/(?:^|\D)(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})(?!\d)/);
+      if (m) {
+        return {
+          date: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`,
+          index: m.index,
+          end: m.index + m[0].length
+        };
+      }
+      // 3. DD MMM YYYY or DD MMM (e.g., 12 Dec, 05 Nov 2026)
+      m = s.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December)(?:\s+(\d{4}|\d{2}))?\b/i);
+      if (m) {
+        const day = m[1].padStart(2, '0');
+        const mon = MONTH_MAP[m[2].toLowerCase()];
+        const yr = m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : defaultYear;
+        return { date: `${yr}-${mon}-${day}`, index: m.index, end: m.index + m[0].length };
+      }
+      return null;
+    }
+
+    function parseWeChatPdfLines(lines) {
+      const skipHeaderPattern = /(微信支付交易明细证明|证明编号|申请时间|打印时间|明细范围|姓名|身份证|微信号|温馨提示|免责声明|总收入|总支出|收支笔数|交易笔数|笔数|共计|合计|小计|第\s*\d+\s*页|共\s*\d+\s*页|Page\s+\d+|交易时间\s+交易类型|金额\(元\))/i;
+      const dateRegex = /(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/;
+      const amountRegex = /(?:[¥￥]|RMB|CNY)?\s*((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?!\d)/g;
+
+      // Group lines into logical transaction records anchored by lines containing YYYY-MM-DD
+      const dateIndices = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || skipHeaderPattern.test(line)) continue;
+        if (dateRegex.test(line)) {
+          dateIndices.push(i);
+        }
+      }
+
+      const parsed = [];
+      let skippedOtherCount = 0;
+      const seenKeys = new Set();
+
+      for (let idx = 0; idx < dateIndices.length; idx++) {
+        const center = dateIndices[idx];
+        const prevAnchor = idx > 0 ? dateIndices[idx - 1] : -1;
+        const nextAnchor = idx + 1 < dateIndices.length ? dateIndices[idx + 1] : lines.length;
+
+        // First try just the anchor line itself (cleanest when PDF table row fits in one Y-bucket)
+        const singleText = lines[center].trim();
+        const tryParseBlock = (text) => {
+          const dm = text.match(dateRegex);
+          if (!dm) return null;
+          const date = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
+
+          // Extract explicit direction: 收入 / 支出 / 其他 / 不计收支
+          let dir = null;
+          if (/不计收支/.test(text)) dir = 'other';
+          else if (/(?:^|[\s\t|])(收入)(?:[\s\t|]|$)|转入|收款/.test(text) && !/(?:^|[\s\t|])支出(?:[\s\t|]|$)/.test(text)) dir = 'income';
+          else if (/(?:^|[\s\t|])(支出)(?:[\s\t|]|$)|付款|消费/.test(text)) dir = 'expense';
+          else if (/(?:^|[\s\t|])其他(?:[\s\t|]|$)/.test(text)) dir = 'other';
+          else if (/收入/.test(text) && !/支出/.test(text)) dir = 'income';
+          else if (/支出/.test(text) && !/收入/.test(text)) dir = 'expense';
+          else if (/其他/.test(text)) dir = 'other';
+
+          // Strip order IDs, timestamps, dates before searching for amounts so IDs never confuse matching
+          const cleanedForAmt = text
+            .replace(/20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}/g, ' ')
+            .replace(/\b\d{2}:\d{2}(?::\d{2})?\b/g, ' ')
+            .replace(/\b[A-Za-z0-9_]{16,}\b/g, ' ');
+
+          const amtMatches = Array.from(cleanedForAmt.matchAll(amountRegex));
+          if (!amtMatches.length || !dir) return null;
+
+          const amount = parseFloat(amtMatches[0][1].replace(/,/g, ''));
+          if (isNaN(amount) || amount <= 0) return null;
+
+          if (dir === 'other') {
+            return { isOther: true };
+          }
+
+          // Build clean merchant/description text
+          let desc = text
+            .replace(/20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}/g, ' ')
+            .replace(/\b\d{2}:\d{2}(?::\d{2})?\b/g, ' ')
+            .replace(/\b[A-Za-z0-9_]{14,}\b/g, ' ')
+            .replace(/(?:[¥￥]|RMB|CNY)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}/g, ' ')
+            .replace(/(收入|支出|其他|不计收支|支付成功|已存入零钱|已转账|对方已收钱|已全额退款|退款成功|零钱通|零钱)/g, ' ')
+            .replace(/[\t|\/]+/g, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+          // Also strip standalone trailing/leading punctuation
+          desc = desc.replace(/^[-–—:：,，.\s]+|[-–—:：,，.\s]+$/g, '');
+          if (!desc) desc = dir === 'income' ? '微信收款' : '微信支付';
+
+          const tm = text.match(/\b(\d{2}:\d{2})(?::\d{2})?\b/);
+          return {
+            isOther: false,
+            date,
+            time: tm ? tm[1] : null,
+            type: dir,
+            amount: Math.round(amount * 100) / 100,
+            description: desc
+          };
+        };
+
+        let result = tryParseBlock(singleText);
+
+        // If single line lacked amount or direction (common when WeChat PDF cells wrap vertically),
+        // merge adjacent lines within [prevAnchor+1 .. nextAnchor-1] capped at +/- 2 lines
+        if (!result) {
+          const from = Math.max(prevAnchor + 1, center - 1);
+          const to = Math.min(nextAnchor - 1, center + 3);
+          const mergedParts = [];
+          for (let j = from; j <= to; j++) {
+            const part = lines[j].trim();
+            if (!part || skipHeaderPattern.test(part)) continue;
+            mergedParts.push(part);
+          }
+          if (mergedParts.length > 1) {
+            result = tryParseBlock(mergedParts.join(' '));
+          }
+        }
+
+        if (!result) continue;
+        if (result.isOther) {
+          skippedOtherCount++;
+          continue;
+        }
+
+        // Light deduplication for repeated text artifacts on the same row
+        const dedupKey = `${result.date}|${result.type}|${result.amount}|${result.description.slice(0, 12)}|${center}`;
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+
+        parsed.push({
+          id: 'wx_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+          date: result.date,
+          time: result.time || null,
+          description: result.description,
+          type: result.type,
+          amount: result.amount,
+          balance: null,
+          category: matchCategory(result.description, result.type)
+        });
+      }
+
+      return { rows: parsed, skippedOtherCount, mode: 'wechat' };
+    }
+
+    function parsePdfStatementLines(lines) {
+      // Pass 1: Dedicated WeChat Pay / Alipay multi-line parser
+      if (isWeChatOrAlipayStatement(lines)) {
+        const wxResult = parseWeChatPdfLines(lines);
+        if (wxResult.rows.length > 0) {
+          return wxResult;
+        }
+      }
+
+      // Pass 2: Standard / Generic Bank PDF parser (supports date at start OR after serial/ref number)
+      let defaultYear = String(new Date().getFullYear());
+      for (let i = 0; i < Math.min(30, lines.length); i++) {
+        const ym = lines[i].match(/\b(20\d{2})\b/);
+        if (ym) { defaultYear = ym[1]; break; }
+      }
+
+      const skipPattern = /(上期余额|上期结余|承前结余|期初余额|期末余额|余额小计|交易汇总|合计|总计|页码|balance brought forward|opening balance|closing balance|total withdrawal|total deposit|page\s+\d+|statement of account)/i;
+      const incomeKw = /(工资|薪资|薪酬|奖金|分红|利息|报销|退款|存入|转入|收入|salary|payroll|dividend|interest|refund|rebate|deposit|fps\s+in|credit|cr\b)/i;
+      const expenseKw = /(支出|扣款|消费|转出|手续费|取现|缴费|withdrawal|debit|payment|purchase|fee|dr\b)/i;
+
+      const moneyRegex = /([+-]?\s*(?:HK\$|US\$|RMB|CNY|USD|HKD|¥|￥|\$)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\s*(?:CR|DR)?|[+-]?\s*(?:HK\$|US\$|¥|￥|\$)\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?\s*(?:CR|DR)?)/gi;
+
+      const parsed = [];
+      let lastBalance = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const rawLine = lines[i].trim();
+        if (!rawLine || skipPattern.test(rawLine)) continue;
+
+        let dateHit = extractPdfDate(rawLine, defaultYear);
+        let rest = dateHit ? dateHit.rest : '';
+        let dateStr = dateHit ? dateHit.date : '';
+
+        // Fallback: allow date anywhere in the line (e.g., serial number before date)
+        if (!dateHit) {
+          const anywhere = extractDateAnywhere(rawLine, defaultYear);
+          if (!anywhere) continue;
+          dateStr = anywhere.date;
+          rest = rawLine.slice(anywhere.end).trim();
+        }
+
+        // Remove long order IDs so they don't break regex parsing
+        const cleanRest = rest.replace(/\b[A-Za-z0-9_]{18,}\b/g, ' ');
+        const matches = Array.from(cleanRest.matchAll(moneyRegex));
+        if (!matches.length) continue;
+
+        const parseToken = (tok) => {
+          const isCR = /CR\b/i.test(tok);
+          const isDR = /DR\b/i.test(tok);
+          const isNeg = /^-/.test(tok.trim()) || /^−/.test(tok.trim());
+          const isPos = /^\+/.test(tok.trim());
+          const num = parseFloat(tok.replace(/[^0-9.]/g, ''));
+          return { raw: tok, num, isCR, isDR, isNeg, isPos };
+        };
+
+        const tokens = matches.map(m => ({ ...parseToken(m[0]), index: m.index }));
+        const validTokens = tokens.filter(t => !isNaN(t.num) && t.num > 0);
+        if (!validTokens.length) continue;
+
+        let desc = cleanRest.slice(0, validTokens[0].index)
+          .replace(/\b\d{2}:\d{2}(?::\d{2})?\b/g, ' ')
+          .replace(/[\t]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        const valDateHit = extractPdfDate(desc, defaultYear);
+        if (valDateHit && valDateHit.rest.length > 1) desc = valDateHit.rest;
+        desc = desc.replace(/[-:：|]+$/, '').trim();
+        if (!desc) desc = '银行流水交易';
+
+        let amountTok, balance = null;
+        if (validTokens.length >= 2) {
+          const lastTok = validTokens[validTokens.length - 1];
+          const prevTok = validTokens[validTokens.length - 2];
+          amountTok = prevTok;
+          balance = lastTok.num;
+        } else {
+          amountTok = validTokens[0];
+        }
+
+        let type = 'expense';
+        if (amountTok.isNeg || amountTok.isDR) type = 'expense';
+        else if (amountTok.isPos || amountTok.isCR) type = 'income';
+        else if (balance !== null && lastBalance !== null) {
+          const diff = balance - lastBalance;
+          if (Math.abs(Math.abs(diff) - amountTok.num) < 0.05) {
+            type = diff >= 0 ? 'income' : 'expense';
+          } else if (incomeKw.test(rawLine)) {
+            type = 'income';
+          } else if (expenseKw.test(rawLine)) {
+            type = 'expense';
+          }
+        } else if (incomeKw.test(rawLine)) {
+          type = 'income';
+        }
+
+        if (balance !== null) lastBalance = balance;
+
+        parsed.push({
+          id: 'pdf_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          date: dateStr,
+          description: desc,
+          type,
+          amount: Math.round(amountTok.num * 100) / 100,
+          balance: balance !== null ? Math.round(balance * 100) / 100 : null,
+          category: matchCategory(desc, type)
+        });
+      }
+
+      return { rows: parsed, skippedOtherCount: 0, mode: 'generic' };
+    }
+
+    async function extractLinesFromPdf(file, password = '', onProgress = null) {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF_LIB_MISSING');
+      }
+      const arrayBuffer = await file.arrayBuffer();
+      const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer, password: password || undefined });
+      const pdf = await loadingTask.promise;
+      const allLines = [];
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        if (onProgress && (pageNum === 1 || pageNum % 5 === 0 || pageNum === pdf.numPages)) {
+          onProgress(pageNum, pdf.numPages);
+          await new Promise(r => setTimeout(r, 0));
+        }
+
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const rowsMap = new Map();
+
+        for (const item of textContent.items) {
+          if (!item.str || !item.str.trim()) continue;
+          const x = item.transform[4];
+          const y = item.transform[5];
+          const yBucket = Math.round(y / 3.5) * 3.5;
+          if (!rowsMap.has(yBucket)) rowsMap.set(yBucket, []);
+          rowsMap.get(yBucket).push({ x, width: item.width || 0, str: item.str });
+        }
+
+        const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const items = rowsMap.get(y).sort((a, b) => a.x - b.x);
+          let lineStr = '';
+          let prevEndX = null;
+          for (const it of items) {
+            if (prevEndX !== null) {
+              const gap = it.x - prevEndX;
+              if (gap > 14) lineStr += '  ';
+              else if (gap > 2.5) lineStr += ' ';
+            }
+            lineStr += it.str;
+            prevEndX = it.x + it.width;
+          }
+          if (lineStr.trim()) allLines.push(lineStr.trim());
+        }
+      }
+
+      return { pageCount: pdf.numPages, lines: allLines };
+    }
+
+    async function handlePdfFile(file, password = '') {
+      pendingPdfFile = file;
+      document.getElementById('pdfPasswordBox').classList.add('hidden');
+      document.getElementById('pdfPreviewBox').classList.add('hidden');
+      setPdfStatus('loading', '正在本地解析 PDF 账单...', `文件名：${file.name}`);
+
+      try {
+        const { pageCount, lines } = await extractLinesFromPdf(file, password, (cur, total) => {
+          setPdfStatus('loading', `正在本地读取第 ${cur} / ${total} 页...`, `文件名：${file.name}`);
+        });
+
+        // Cap raw text preview to keep 100+ page PDFs responsive
+        const rawPreviewLines = lines.slice(0, 300);
+        const rawText = rawPreviewLines.join('\n') + (lines.length > 300 ? `\n\n...（仅展示前 300 行，共提取 ${lines.length} 行文本）` : '');
+        document.getElementById('pdfRawText').value = rawText;
+
+        if (!lines.length || lines.length < 2) {
+          setPdfStatus(
+            'warning',
+            '未能提取到文本内容（可能是扫描版图片 PDF）',
+            '当前工具仅支持可复制文字的电子版 PDF 账单。建议从网上银行或微信导出电子版 CSV / Excel 后再试。'
+          );
+          return;
+        }
+
+        const { rows, skippedOtherCount, mode } = parsePdfStatementLines(lines);
+        pendingPdfRows = rows;
+        pendingPdfLabel = mode === 'wechat' ? `已导入微信/账单 PDF：${file.name}` : `已导入 PDF：${file.name}`;
+
+        if (!rows.length) {
+          setPdfStatus(
+            'warning',
+            `已读取 ${pageCount} 页文本，但未自动匹配到标准流水行`,
+            '请点击下方「查看提取文本」确认格式，或改从微信账单选择「用于个人对账（Excel/CSV）」导出后导入。'
+          );
+          document.getElementById('pdfPreviewBox').classList.remove('hidden');
+          document.getElementById('pdfPreviewSummary').textContent = `已提取 ${lines.length} 行原始文本（未匹配到流水）`;
+          document.getElementById('pdfPreviewTableWrap').classList.add('hidden');
+          document.getElementById('pdfRawText').classList.remove('hidden');
+          document.getElementById('btnTogglePdfRaw').textContent = '查看解析表格';
+          document.getElementById('btnParsePaste').textContent = '解析并导入';
+          return;
+        }
+
+        const extraNote = skippedOtherCount > 0 ? `，另有 ${skippedOtherCount} 笔「其他/不计收支」已忽略` : '';
+        const modeNote = mode === 'wechat' ? '（已启用微信/支付账单专用解析）' : '';
+        setPdfStatus(
+          'success',
+          `PDF 解析完成：共 ${pageCount} 页，识别出 ${rows.length} 笔有效流水${modeNote}`,
+          `请核对下方预览数据${extraNote}，确认无误后点击「确认导入」即可更新图表。`
+        );
+
+        const tbody = document.getElementById('pdfPreviewBody');
+        const previewRows = rows.slice(0, 50);
+        tbody.innerHTML = previewRows.map(r => `
+          <tr>
+            <td class="px-3 py-1.5 text-slate-600 tabular-nums whitespace-nowrap">${r.date}</td>
+            <td class="px-3 py-1.5 text-slate-800 max-w-[200px] truncate" title="${escapeHtml(r.description)}">${escapeHtml(r.description)}</td>
+            <td class="px-3 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap ${r.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${r.type === 'income' ? '+' : '-'}${fmtMoney(r.amount)}</td>
+            <td class="px-3 py-1.5 text-slate-500 whitespace-nowrap">${escapeHtml(r.category)}</td>
+          </tr>`).join('');
+
+        document.getElementById('pdfPreviewSummary').textContent = `预览前 ${previewRows.length} 笔（共 ${rows.length} 笔识别结果）`;
+        document.getElementById('pdfPreviewTableWrap').classList.remove('hidden');
+        document.getElementById('pdfRawText').classList.add('hidden');
+        document.getElementById('btnTogglePdfRaw').textContent = '查看提取文本';
+        document.getElementById('pdfPreviewBox').classList.remove('hidden');
+        document.getElementById('btnParsePaste').textContent = `确认导入 ${rows.length} 笔流水`;
+      } catch (err) {
+        if (err && (err.name === 'PasswordException' || /password/i.test(String(err.message || '')))) {
+          document.getElementById('pdfStatusBox').classList.add('hidden');
+          document.getElementById('pdfPasswordBox').classList.remove('hidden');
+          if (password) {
+            setPdfStatus('error', '密码不正确', '请重新输入该 PDF 对账单的打开密码。');
+          }
+          document.getElementById('pdfPasswordInput').focus();
+        } else if (err && err.message === 'PDF_LIB_MISSING') {
+          setPdfStatus('error', 'PDF 解析组件尚未加载成功', '请检查网络连接后刷新页面重试，或先导出 CSV 格式账单导入。');
+        } else {
+          setPdfStatus('error', 'PDF 文件解析失败', '请确认文件未损坏且为标准电子版 PDF 对账单，或改用 CSV 格式导入。');
+        }
+      }
+    }
+
+    function applyImportedRows(rows, label) {
+      if (!rows.length) {
+        showToast('未能识别有效流水行，请检查数据格式', 'error');
+        return;
+      }
+      const replace = document.getElementById('importReplaceMode').checked;
+      state.transactions = replace ? rows : [...state.transactions, ...rows];
+      state.sourceLabel = `${label}（共 ${state.transactions.length} 笔）`;
+      state.filters = { startDate: '', endDate: '', type: 'all', category: 'all', search: '' };
+      document.getElementById('filterStartDate').value = '';
+      document.getElementById('filterEndDate').value = '';
+      document.getElementById('filterType').value = 'all';
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('pasteInput').value = '';
+      resetPdfModalUI();
+      document.getElementById('importModal').classList.add('hidden');
+      safeSave();
+      renderAll();
+      showToast(`成功导入 ${rows.length} 笔银行流水`, 'success');
+    }
+
+    function handleFileImport(file) {
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      if (isPdf) {
+        handlePdfFile(file);
+        return;
+      }
+      resetPdfModalUI();
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result || '';
+        applyImportedText(text, `已导入文件：${file.name}`);
+      };
+      reader.onerror = () => showToast('读取文件失败，请检查编码（推荐 UTF-8）', 'error');
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function applyImportedText(text, label) {
+      const parsed = parseStatementText(text);
+      if (!parsed.length) {
+        showToast('未能识别有效流水行，请检查是否包含日期和金额列', 'error');
+        return;
+      }
+      const replace = document.getElementById('importReplaceMode').checked;
+      state.transactions = replace ? parsed : [...state.transactions, ...parsed];
+      state.sourceLabel = `${label}（共 ${state.transactions.length} 笔）`;
+      state.filters = { startDate: '', endDate: '', type: 'all', category: 'all', search: '' };
+      document.getElementById('filterStartDate').value = '';
+      document.getElementById('filterEndDate').value = '';
+      document.getElementById('filterType').value = 'all';
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('pasteInput').value = '';
+      document.getElementById('importModal').classList.add('hidden');
+      safeSave();
+      renderAll();
+      showToast(`成功导入 ${parsed.length} 笔银行流水`, 'success');
+    }
+
+    // --- Init ---
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!safeLoad()) {
+        state.rules = structuredClone(DEFAULT_RULES);
+        state.transactions = structuredClone(DEMO_TRANSACTIONS);
+      }
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
