@@ -2493,13 +2493,6 @@
 
     <div class="footer">声明：本报告完全基于本地导入/筛选的账单数据计算生成。风控初筛结果仅作为人工尽调核查线索，不代表当事人必然存在违规或欺诈行为；正式授信审批请结合合同、发票、征信等材料综合判断。</div>
   </div>
-  <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
-  </script>
 </body>
 </html>`;
 
@@ -3309,6 +3302,13 @@
       bindEvents();
       renderAll();
     });
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
