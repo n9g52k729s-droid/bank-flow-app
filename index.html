@@ -1404,7 +1404,7 @@
     }
 
     function renderTabs() {
-      document.querySelectorAll('.tab-btn, .mobile-tab-btn').forEach(btn => {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
         const active = btn.dataset.tab === state.activeTab;
         btn.className = `tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap flex items-center gap-1.5 ${
           active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
@@ -2091,11 +2091,14 @@
 
     // --- Event Bindings ---
     function bindEvents() {
-      // Tabs
-      document.querySelectorAll('.tab-btn').forEach(btn => {
+      // Tabs (desktop top bar + mobile bottom bar)
+      document.querySelectorAll('.tab-btn, .mobile-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeTab = btn.dataset.tab;
           renderTabs();
+          if (window.innerWidth < 640) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
           if (state.activeTab === 'overview') {
             const filtered = getFilteredTransactions();
             renderTrendChart(filtered);
